@@ -80,6 +80,7 @@ serve(async (req) => {
       fanName,
       fanEmail,
       redirectUri,
+      codeVerifier,
     } = body;
 
     if (!code || !preSaveId || !redirectUri) {
@@ -118,7 +119,8 @@ serve(async (req) => {
     // app. Its WebView calls this function from the canonical production origin.
     const isNativeAndroidRedirect =
       requestOrigin === "https://md.malpinohdistro.com.ng" &&
-      redirectUri === "mdistrolink://spotify-callback";
+      redirectUri === "mdistrolink://spotify-callback" &&
+      typeof codeVerifier === "string" && /^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier);
 
     const validRedirect = isBrowserRedirect || isNativeAndroidRedirect;
 
@@ -160,7 +162,7 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-    if (!clientId || !clientSecret) {
+    if (!clientId || (!isNativeAndroidRedirect && !clientSecret)) {
       console.error("Spotify credentials not configured");
       await logFailure("spotify_credentials_missing", "SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET not set", {
         hasClientId: !!clientId, hasClientSecret: !!clientSecret,
@@ -175,17 +177,24 @@ serve(async (req) => {
     const geoData = await getGeoFromIP(clientIP);
 
     // Exchange code for tokens using the EXACT redirect URI the frontend used.
+    const tokenBody = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+    });
+    const tokenHeaders: Record<string, string> = {
+      "Content-Type": "application/x-www-form-urlencoded",
+    };
+    if (isNativeAndroidRedirect) {
+      tokenBody.set("client_id", clientId);
+      tokenBody.set("code_verifier", codeVerifier);
+    } else {
+      tokenHeaders.Authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+    }
     const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
-      },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirectUri,
-      }),
+      headers: tokenHeaders,
+      body: tokenBody,
     });
 
     if (!tokenResponse.ok) {
