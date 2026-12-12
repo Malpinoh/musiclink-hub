@@ -20,6 +20,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var authInProgress = false
     private var pendingCodeVerifier: String? = null
+    private var pendingOAuthState: String? = null
 
     companion object {
         private const val START_URL = "https://md.malpinohdistro.com.ng"
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun authorizeSpotify(clientId: String, redirectUri: String, scopes: String, state: String) {
             runOnUiThread {
+                if (state.isNotBlank()) pendingOAuthState = state
                 if (authInProgress) return@runOnUiThread
                 if (clientId.isBlank() || redirectUri != SPOTIFY_REDIRECT_URI ||
                     state.isBlank() || state.length > 4096 || scopes.isBlank()) {
@@ -120,13 +122,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deliverCallback(code: String? = null, state: String? = null, error: String? = null, codeVerifier: String? = null) {
+        val callbackState = state ?: pendingOAuthState
         val callback = Uri.parse("$START_URL/callback/spotify").buildUpon().apply {
             if (!code.isNullOrBlank()) appendQueryParameter("code", code)
-            if (!state.isNullOrBlank()) appendQueryParameter("state", state)
+            if (!callbackState.isNullOrBlank()) appendQueryParameter("state", callbackState)
             if (!error.isNullOrBlank()) appendQueryParameter("error", error)
 
         }.build().toString()
         pendingCodeVerifier = null
+        pendingOAuthState = null
         runOnUiThread {
             if (::webView.isInitialized) {
                 val script = if (!codeVerifier.isNullOrBlank()) {
