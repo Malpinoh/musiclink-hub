@@ -146,8 +146,8 @@ serve(async (req) => {
             if (ok) { updates.artist_followed = true; updates.artist_followed_at = new Date().toISOString(); followed++; }
           }
 
-          if (ps.auto_add_to_playlist && ps.playlist_id && !action.playlist_added && ps.spotify_album_id) {
-            const ok = await addToPlaylist(token, ps.playlist_id, ps.spotify_album_id);
+          if (action.selected_playlist_id && !action.playlist_added && ps.spotify_album_id) {
+            const ok = await addToPlaylist(token, action.selected_playlist_id, ps.spotify_album_id);
             if (ok) { updates.playlist_added = true; updates.playlist_added_at = new Date().toISOString(); playlisted++; }
           }
 
