@@ -124,12 +124,18 @@ class MainActivity : AppCompatActivity() {
             if (!code.isNullOrBlank()) appendQueryParameter("code", code)
             if (!state.isNullOrBlank()) appendQueryParameter("state", state)
             if (!error.isNullOrBlank()) appendQueryParameter("error", error)
-            if (!codeVerifier.isNullOrBlank()) appendQueryParameter("code_verifier", codeVerifier)
+
         }.build().toString()
         pendingCodeVerifier = null
         runOnUiThread {
             if (::webView.isInitialized) {
-                webView.evaluateJavascript("window.location.assign(" + JSONObject.quote(callback) + ");", null)
+                val script = if (!codeVerifier.isNullOrBlank()) {
+                    "sessionStorage.setItem(\\"mdistro_spotify_pkce_verifier\\", " + JSONObject.quote(codeVerifier) + ");" +
+                        "window.location.assign(" + JSONObject.quote(callback) + ");"
+                } else {
+                    "window.location.assign(" + JSONObject.quote(callback) + ");"
+                }
+                webView.evaluateJavascript(script, null)
             }
         }
     }
