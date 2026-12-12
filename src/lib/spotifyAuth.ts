@@ -5,6 +5,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { logApiError } from "@/lib/apiLogger";
 import { createPresaveState } from "./spotifyOAuthState";
 
+export const NATIVE_SPOTIFY_REDIRECT_URI = "mdistrolink://spotify-callback";
+
+declare global {
+  interface Window {
+    MDistroNativeSpotify?: {
+      authorizeSpotify(clientId: string, redirectUri: string, scopes: string, state: string): void;
+    };
+  }
+}
+
 export const SPOTIFY_PRESAVE_SCOPES = [
   "user-library-modify",
   "user-follow-modify",
