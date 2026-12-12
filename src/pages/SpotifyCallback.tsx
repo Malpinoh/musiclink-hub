@@ -36,6 +36,7 @@ const SpotifyCallback = () => {
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [preSaveIdForPlaylist, setPreSaveIdForPlaylist] = useState<string | null>(null);
   const [playlistSelectionToken, setPlaylistSelectionToken] = useState<string | null>(null);
+  const [playlistConfirmed, setPlaylistConfirmed] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -152,6 +153,7 @@ const SpotifyCallback = () => {
       setMessage("Pre-save confirmed! Your selected playlist is saved. MDistro Link will add the release tracks when they are available.");
       setPlaylists([]);
       setPlaylistSelectionToken(null);
+      setPlaylistConfirmed(true);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not save your playlist choice.");
     } finally {
@@ -189,9 +191,9 @@ const SpotifyCallback = () => {
                 </div>
                 <Button className="mt-3 w-full" disabled={!selectedPlaylistId || savingPlaylist} onClick={handlePlaylistSelection}>{savingPlaylist ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Confirm playlist</Button>
               </div>
-            ) : (
+            ) : !playlistConfirmed ? (
               <p className="mb-4 text-sm text-amber-600">Spotify did not return any playlists. Please make sure your account has a playlist, then return to the campaign and try again.</p>
-            )}
+            ) : null}
             {spotifyContentUrl ? (
               <Button className="mb-3 w-full" onClick={() => window.location.assign(spotifyContentUrl)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
