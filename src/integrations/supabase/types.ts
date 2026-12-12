@@ -1813,6 +1813,7 @@ export type Database = {
       }
       presave_streaming_links: {
         Row: {
+          action_type: string
           created_at: string
           display_order: number | null
           id: string
@@ -1823,6 +1824,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action_type?: string
           created_at?: string
           display_order?: number | null
           id?: string
@@ -1832,6 +1834,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          action_type?: string
           created_at?: string
           display_order?: number | null
           id?: string
