@@ -25,7 +25,13 @@ const SpotifyCallback = () => {
     const code = searchParams.get("code");
     const state = searchParams.get("state");
     const error = searchParams.get("error");
-    const codeVerifier = searchParams.get("code_verifier");
+    let codeVerifier = searchParams.get("code_verifier");
+    if (!codeVerifier) {
+      try {
+        codeVerifier = sessionStorage.getItem("mdistro_spotify_pkce_verifier");
+        sessionStorage.removeItem("mdistro_spotify_pkce_verifier");
+      } catch { /* The native flow will report a token-exchange error if unavailable. */ }
+    }
 
     if (!state) {
       setStatus("error");
