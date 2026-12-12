@@ -35,7 +35,7 @@ const SpotifyCallback = () => {
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>("");
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [preSaveIdForPlaylist, setPreSaveIdForPlaylist] = useState<string | null>(null);
-  const [preSaveIdForPlaylist, setPreSaveIdForPlaylist] = useState<string | null>(null);
+  const [playlistSelectionToken, setPlaylistSelectionToken] = useState<string | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -113,6 +113,7 @@ const SpotifyCallback = () => {
       }
 
       setPlaylists(Array.isArray(data.playlists) ? data.playlists : []);
+      setPlaylistSelectionToken(typeof data.selectionToken === "string" ? data.selectionToken : null);
       try { sessionStorage.removeItem(`presave_fan_${preSaveId}`); } catch { /* Confirmation must survive storage restrictions. */ }
       // Keep a browser-local completion marker so reloading the campaign does not
       // show the visitor the same Spotify pre-save CTA again.
@@ -140,16 +141,17 @@ const SpotifyCallback = () => {
   };
 
   const handlePlaylistSelection = async () => {
-    if (!selectedPlaylistId || !preSaveIdForPlaylist) return;
+    if (!selectedPlaylistId || !preSaveIdForPlaylist || !playlistSelectionToken) return;
     setSavingPlaylist(true);
     try {
       const { data, error } = await supabase.functions.invoke("save-presave-playlist", {
-        body: { preSaveId: preSaveIdForPlaylist, playlistId: selectedPlaylistId },
+        body: { preSaveId: preSaveIdForPlaylist, playlistId: selectedPlaylistId, selectionToken: playlistSelectionToken },
       });
       if (error || !data?.success) throw new Error(data?.error || error?.message || "Could not save your playlist choice.");
       try { localStorage.setItem(`mdistro_presaved_${preSaveIdForPlaylist}`, "true"); } catch { /* Optional browser marker. */ }
       setMessage("Pre-save confirmed! Your selected playlist is saved. MDistro Link will add the release tracks when they are available.");
       setPlaylists([]);
+      setPlaylistSelectionToken(null);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not save your playlist choice.");
     } finally {
