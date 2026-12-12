@@ -119,7 +119,7 @@ serve(async (req) => {
     // app. Its WebView calls this function from the canonical production origin.
     const isNativeAndroidRedirect =
       requestOrigin === "https://md.malpinohdistro.com.ng" &&
-      redirectUri === "mdistrolink://spotify-callback" &&
+      redirectUri === "mdistrolink://spotify-callback/spotify" &&
       typeof codeVerifier === "string" && /^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier);
 
     const validRedirect = isBrowserRedirect || isNativeAndroidRedirect;
