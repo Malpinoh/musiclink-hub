@@ -254,8 +254,30 @@ serve(async (req) => {
 
     console.log(`Pre-save recorded: spotify=${spotifyUserId}, fan=${fanId}, presave=${preSaveId}`);
 
+    // Return a minimal list of the connected fan’s playlists for explicit selection.
+    let playlists: Array<{ id: string; name: string; image: string | null; tracks: number; owner: string }> = [];
+    try {
+      const playlistRes = await fetch("https://api.spotify.com/v1/me/playlists?limit=50", {
+        headers: { Authorization: `Bearer ${access_token}` },
+      });
+      if (playlistRes.ok) {
+        const playlistData = await playlistRes.json();
+        playlists = (playlistData.items ?? []).filter((p: any) => p?.id && p?.name).map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          image: p.images?.[0]?.url ?? null,
+          tracks: p.items?.total ?? p.tracks?.total ?? 0,
+          owner: p.owner?.display_name ?? p.owner?.id ?? "Spotify user",
+        }));
+      } else {
+        await logFailure("spotify_playlists_fetch_failed", `Spotify playlist listing returned ${playlistRes.status}`, {}, preSaveId, fanId);
+      }
+    } catch (e) {
+      console.error("Spotify playlist listing failed:", e);
+    }
+
     return new Response(
-      JSON.stringify({ success: true, spotifyUserId }),
+      JSON.stringify({ success: true, spotifyUserId, playlists }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {
