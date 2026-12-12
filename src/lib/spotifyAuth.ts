@@ -7,6 +7,8 @@ import { createPresaveState } from "./spotifyOAuthState";
 
 export const SPOTIFY_PRESAVE_SCOPES = [
   "user-library-modify",
+  "playlist-read-private",
+  "playlist-read-collaborative",
   "user-follow-modify",
   "playlist-modify-public",
   "playlist-modify-private",
