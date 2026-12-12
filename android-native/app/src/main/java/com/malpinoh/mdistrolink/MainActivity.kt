@@ -13,11 +13,13 @@ import androidx.appcompat.app.AppCompatActivity
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
+import com.spotify.sdk.android.auth.PKCEInformationFactory
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var authInProgress = false
+    private var pendingCodeVerifier: String? = null
 
     companion object {
         private const val START_URL = "https://md.malpinohdistro.com.ng"
@@ -81,6 +83,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 try {
+                    val pkce = PKCEInformationFactory.create()
                     val request = AuthorizationRequest.Builder(
                         clientId,
                         AuthorizationResponse.Type.CODE,
@@ -88,7 +91,9 @@ class MainActivity : AppCompatActivity() {
                     )
                         .setScopes(scopes.split(" ").filter { it.isNotBlank() }.toTypedArray())
                         .setState(state)
+                        .setPkceInformation(pkce)
                         .build()
+                    pendingCodeVerifier = pkce.verifier
 
                     authInProgress = true
                     AuthorizationClient.openLoginActivity(this@MainActivity, SPOTIFY_REQUEST_CODE, request)
@@ -108,18 +113,20 @@ class MainActivity : AppCompatActivity() {
         authInProgress = false
         val response = AuthorizationClient.getResponse(resultCode, data)
         when (response.type) {
-            AuthorizationResponse.Type.CODE -> deliverCallback(code = response.code, state = response.state)
-            AuthorizationResponse.Type.ERROR -> deliverCallback(error = response.error ?: "authorization_failed", state = response.state)
+            AuthorizationResponse.Type.CODE -> deliverCallback(code = response.code, state = response.state, codeVerifier = pendingCodeVerifier)
+            AuthorizationResponse.Type.ERROR -> deliverCallback(error = response.error ?: "authorization_failed", state = response.state, codeVerifier = pendingCodeVerifier)
             else -> deliverCallback(error = "authorization_cancelled", state = response.state)
         }
     }
 
-    private fun deliverCallback(code: String? = null, state: String? = null, error: String? = null) {
+    private fun deliverCallback(code: String? = null, state: String? = null, error: String? = null, codeVerifier: String? = null) {
         val callback = Uri.parse("$START_URL/callback/spotify").buildUpon().apply {
             if (!code.isNullOrBlank()) appendQueryParameter("code", code)
             if (!state.isNullOrBlank()) appendQueryParameter("state", state)
             if (!error.isNullOrBlank()) appendQueryParameter("error", error)
+            if (!codeVerifier.isNullOrBlank()) appendQueryParameter("code_verifier", codeVerifier)
         }.build().toString()
+        pendingCodeVerifier = null
         runOnUiThread {
             if (::webView.isInitialized) {
                 webView.evaluateJavascript("window.location.assign(" + JSONObject.quote(callback) + ");", null)
