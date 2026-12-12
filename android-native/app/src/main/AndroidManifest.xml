@@ -37,7 +37,7 @@
                 <data
                     android:scheme="mdistrolink"
                     android:host="spotify-callback"
-                    android:path="/spotify" />
+                    android:pathPattern="/spotify" />
             </intent-filter>
         </activity>
     </application>
