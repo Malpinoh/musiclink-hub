@@ -1,11 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
+import { corsHeaders } from "npm:@supabase/supabase-js@2.120.0/cors";
+import { hashSelectionToken, listOwnedPlaylists } from "../_shared/spotifyPlaylists.ts";
 interface GeoData {
   country: string | null;
   city: string | null;
@@ -82,7 +79,7 @@ serve(async (req) => {
       redirectUri,
     } = body;
 
-    if (!code || !preSaveId || !redirectUri) {
+    if (typeof code !== "string" || !code || typeof preSaveId !== "string" || typeof redirectUri !== "string" || (fanName != null && typeof fanName !== "string") || (fanEmail != null && typeof fanEmail !== "string")) {
       await logFailure("missing_callback_params", "Missing code/preSaveId/redirectUri", {
         hasCode: !!code, hasPreSaveId: !!preSaveId, hasRedirectUri: !!redirectUri,
       }, preSaveId, fanId);
@@ -152,7 +149,7 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-    if (!clientId || !clientSecret) {
+    if (!clientId || !clientSecret || !supabaseUrl || !supabaseKey) {
       console.error("Spotify credentials not configured");
       await logFailure("spotify_credentials_missing", "SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET not set", {
         hasClientId: !!clientId, hasClientSecret: !!clientSecret,
@@ -163,6 +160,13 @@ serve(async (req) => {
       );
     }
 
+    const db = createClient(supabaseUrl, supabaseKey);
+    const { data: campaign, error: campaignError } = await db.from("pre_saves").select("id").eq("id", preSaveId).eq("is_active", true).maybeSingle();
+    if (campaignError || !campaign) return new Response(JSON.stringify({ success: false, error: "This pre-save campaign is unavailable." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (fanId) {
+      const { data: fan } = await db.from("presave_fans").select("id").eq("id", fanId).eq("pre_save_id", preSaveId).maybeSingle();
+      if (!fan) return new Response(JSON.stringify({ success: false, error: "Invalid fan reference for this campaign." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const clientIP = getClientIP(req);
     const geoData = await getGeoFromIP(clientIP);
 
@@ -182,11 +186,11 @@ serve(async (req) => {
 
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text();
-      console.error("Token exchange failed:", errorText);
+      console.error("Token exchange failed", { status: tokenResponse.status });
       await logFailure(
         "token_exchange_failed",
         `Spotify token exchange returned ${tokenResponse.status}`,
-        { status: tokenResponse.status, response: errorText.slice(0, 1500), redirectUri },
+        { status: tokenResponse.status, redirectUri },
         preSaveId, fanId,
       );
       return new Response(
@@ -194,7 +198,7 @@ serve(async (req) => {
           success: false,
           error: "Failed to exchange authorization code",
           step: "token_exchange_failed",
-          detail: errorText.slice(0, 500),
+
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
@@ -219,7 +223,10 @@ serve(async (req) => {
       console.error("Profile fetch failed:", e);
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    if (!spotifyUserId || !access_token) throw new Error("Spotify account could not be verified. Please return to the campaign and reconnect.");
+    const supabase = db;
+    const selectionToken = crypto.randomUUID();
+    const selectionTokenHash = await hashSelectionToken(selectionToken);
     const tokenExpiresAt = new Date(Date.now() + expires_in * 1000).toISOString();
 
     const { data: insertedAction, error: insertError } = await supabase.from("pre_save_actions").insert({
@@ -234,6 +241,8 @@ serve(async (req) => {
       spotify_refresh_token: refresh_token,
       token_expires_at: tokenExpiresAt,
       completed: true,
+      playlist_selection_token_hash: selectionTokenHash,
+      playlist_selection_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
       country: geoData.country,
       city: geoData.city,
     }).select("id").single();
@@ -242,8 +251,8 @@ serve(async (req) => {
       console.error("Error storing pre-save action:", insertError);
       await logFailure(
         "presave_action_insert_failed",
-        insertError.message || "Insert into pre_save_actions failed",
-        { code: insertError.code, details: insertError.details, hint: insertError.hint },
+        "Insert into pre_save_actions failed",
+        { code: insertError.code },
         preSaveId, fanId,
       );
       return new Response(
@@ -252,40 +261,13 @@ serve(async (req) => {
       );
     }
 
-    console.log(`Pre-save recorded: spotify=${spotifyUserId}, fan=${fanId}, presave=${preSaveId}`);
-
-    // Return a minimal list of the connected fan’s playlists for explicit selection.
-    let playlists: Array<{ id: string; name: string; image: string | null; tracks: number; owner: string }> = [];
-    try {
-      const playlistRes = await fetch("https://api.spotify.com/v1/me/playlists?limit=50", {
-        headers: { Authorization: `Bearer ${access_token}` },
-      });
-      if (playlistRes.ok) {
-        const playlistData = await playlistRes.json();
-        playlists = (playlistData.items ?? []).filter((p: any) => p?.id && p?.name).map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          image: p.images?.[0]?.url ?? null,
-          tracks: p.items?.total ?? p.tracks?.total ?? 0,
-          owner: p.owner?.display_name ?? p.owner?.id ?? "Spotify user",
-        }));
-      } else {
-        await logFailure("spotify_playlists_fetch_failed", `Spotify playlist listing returned ${playlistRes.status}`, {}, preSaveId, fanId);
-      }
-    } catch (e) {
-      console.error("Spotify playlist listing failed:", e);
-    }
-
-    const selectionToken = crypto.randomUUID();
-    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selectionToken));
-    const selectionTokenHash = Array.from(new Uint8Array(tokenDigest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const { error: tokenStoreError } = await supabase.from("pre_save_actions")
-      .update({ playlist_selection_token_hash: selectionTokenHash })
-      .eq("id", insertedAction.id);
-    if (tokenStoreError) throw new Error("Could not prepare secure playlist selection.");
+    let playlists: Awaited<ReturnType<typeof listOwnedPlaylists>> = [];
+    let playlistError: string | null = null;
+    try { playlists = await listOwnedPlaylists(access_token, spotifyUserId); }
+    catch { playlistError = "Spotify could not load your playlists. Retry below; your library pre-save is already confirmed."; }
 
     return new Response(
-      JSON.stringify({ success: true, spotifyUserId, playlists, selectionToken }),
+      JSON.stringify({ success: true, playlists, selectionToken, playlistError }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {
@@ -293,7 +275,7 @@ serve(async (req) => {
     const message = error instanceof Error ? error.message : "Unknown error";
     await logFailure("unhandled_exception", message, {});
     return new Response(
-      JSON.stringify({ success: false, error: message, step: "unhandled_exception" }),
+      JSON.stringify({ success: false, error: "Could not complete Spotify authorization. Please return to the campaign and retry.", step: "unhandled_exception" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

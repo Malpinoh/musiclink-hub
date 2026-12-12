@@ -36,6 +36,8 @@ const SpotifyCallback = () => {
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [preSaveIdForPlaylist, setPreSaveIdForPlaylist] = useState<string | null>(null);
   const [playlistSelectionToken, setPlaylistSelectionToken] = useState<string | null>(null);
+  const [playlistError, setPlaylistError] = useState<string | null>(null);
+  const [loadingPlaylists, setLoadingPlaylists] = useState(false);
   const [playlistConfirmed, setPlaylistConfirmed] = useState(false);
   const started = useRef(false);
 
@@ -69,7 +71,6 @@ const SpotifyCallback = () => {
       const stateData = validatePresaveState(state, sessionStorage, window.location.origin);
       const { preSaveId, action, returnUrl, redirectUri, fanId, nonce } = stateData;
       verifiedPreSaveId = preSaveId;
-      setPreSaveIdForPlaylist(preSaveId);
       setPreSaveIdForPlaylist(preSaveId);
       verifiedFanId = fanId ?? null;
       setReturnPath(returnUrl);
@@ -116,15 +117,9 @@ const SpotifyCallback = () => {
       setPlaylists(Array.isArray(data.playlists) ? data.playlists : []);
       setPlaylistSelectionToken(typeof data.selectionToken === "string" ? data.selectionToken : null);
       try { sessionStorage.removeItem(`presave_fan_${preSaveId}`); } catch { /* Confirmation must survive storage restrictions. */ }
-      // Keep a browser-local completion marker so reloading the campaign does not
-      // show the visitor the same Spotify pre-save CTA again.
-      try {
-        // Set only after the fan confirms their playlist choice.
-      } catch {
-        // Storage may be disabled; successful Spotify authorization still stands.
-      }
+      setPlaylistError(data.playlistError || null);
       setStatus("success");
-      setMessage("Your Spotify pre-save is confirmed. Choose one of your playlists for the release-day pre-add.");
+      setMessage("Your Spotify library pre-save is confirmed. Playlist pre-add is optional: choose a playlist you own for release day.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       console.error("Callback error:", err);
@@ -148,7 +143,13 @@ const SpotifyCallback = () => {
       const { data, error } = await supabase.functions.invoke("save-presave-playlist", {
         body: { preSaveId: preSaveIdForPlaylist, playlistId: selectedPlaylistId, selectionToken: playlistSelectionToken },
       });
-      if (error || !data?.success) throw new Error(data?.error || error?.message || "Could not save your playlist choice.");
+      if (error || !data?.success) {
+        let detail = data?.error;
+        if (!detail && error && "context" in error && error.context instanceof Response) {
+          detail = (await error.context.json().catch(() => ({}))).error;
+        }
+        throw new Error(detail || "Could not save your playlist choice. Please retry.");
+      }
       try { localStorage.setItem(`mdistro_presaved_${preSaveIdForPlaylist}`, "true"); } catch { /* Optional browser marker. */ }
       setMessage("Pre-save confirmed! Your selected playlist is saved. MDistro Link will add the release tracks when they are available.");
       setPlaylists([]);
@@ -159,6 +160,22 @@ const SpotifyCallback = () => {
     } finally {
       setSavingPlaylist(false);
     }
+  };
+
+  const retryPlaylists = async () => {
+    if (!playlistSelectionToken || !preSaveIdForPlaylist) return;
+    setLoadingPlaylists(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("save-presave-playlist", { body: { operation: "list", preSaveId: preSaveIdForPlaylist, selectionToken: playlistSelectionToken } });
+      if (error || !data?.success) {
+        let detail = data?.error;
+        if (!detail && error && "context" in error && error.context instanceof Response) detail = (await error.context.json().catch(() => ({}))).error;
+        throw new Error(detail || "Spotify could not load your playlists. Please retry.");
+      }
+      setPlaylists(data.playlists || []);
+      setPlaylistError(null);
+    } catch (err) { setPlaylistError(err instanceof Error ? err.message : "Please retry loading playlists."); }
+    finally { setLoadingPlaylists(false); }
   };
 
   return (
@@ -192,8 +209,14 @@ const SpotifyCallback = () => {
                 <Button className="mt-3 w-full" disabled={!selectedPlaylistId || savingPlaylist} onClick={handlePlaylistSelection}>{savingPlaylist ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Confirm playlist</Button>
               </div>
             ) : !playlistConfirmed ? (
-              <p className="mb-4 text-sm text-amber-600">Spotify did not return any playlists. Please make sure your account has a playlist, then return to the campaign and try again.</p>
+              <p className="mb-4 text-sm text-amber-600">You have no available playlists owned by this account. You can create one in Spotify and retry, or return to the campaign. Your library pre-save remains confirmed.</p>
             ) : null}
+            {!playlistConfirmed && playlistSelectionToken && (
+              <div className="mb-4">
+                {playlistError && <p role="alert" className="mb-2 text-sm text-destructive">{playlistError}</p>}
+                <Button variant="outline" disabled={loadingPlaylists || savingPlaylist} onClick={retryPlaylists}>{loadingPlaylists ? "Loading playlists..." : "Retry loading playlists"}</Button>
+              </div>
+            )}
             {spotifyContentUrl ? (
               <Button className="mb-3 w-full" onClick={() => window.location.assign(spotifyContentUrl)}>
                 <ExternalLink className="w-4 h-4 mr-2" />

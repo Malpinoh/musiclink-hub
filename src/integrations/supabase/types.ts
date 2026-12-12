@@ -1401,9 +1401,13 @@ export type Database = {
           library_saved_at: string | null
           playlist_added: boolean
           playlist_added_at: string | null
+          playlist_selection_expires_at: string | null
+          playlist_selection_token_hash: string | null
           pre_save_id: string
+          selected_playlist_id: string | null
           spotify_access_token: string | null
           spotify_refresh_token: string | null
+          spotify_retry_after: string | null
           spotify_user_id: string | null
           token_expires_at: string | null
         }
@@ -1428,9 +1432,13 @@ export type Database = {
           library_saved_at?: string | null
           playlist_added?: boolean
           playlist_added_at?: string | null
+          playlist_selection_expires_at?: string | null
+          playlist_selection_token_hash?: string | null
           pre_save_id: string
+          selected_playlist_id?: string | null
           spotify_access_token?: string | null
           spotify_refresh_token?: string | null
+          spotify_retry_after?: string | null
           spotify_user_id?: string | null
           token_expires_at?: string | null
         }
@@ -1454,9 +1462,13 @@ export type Database = {
           library_saved_at?: string | null
           playlist_added?: boolean
           playlist_added_at?: string | null
+          playlist_selection_expires_at?: string | null
+          playlist_selection_token_hash?: string | null
           pre_save_id?: string
+          selected_playlist_id?: string | null
           spotify_access_token?: string | null
           spotify_refresh_token?: string | null
+          spotify_retry_after?: string | null
           spotify_user_id?: string | null
           token_expires_at?: string | null
         }
@@ -1838,6 +1850,25 @@ export type Database = {
           },
         ]
       }
+      presave_worker_locks: {
+        Row: {
+          expires_at: string
+          name: string
+          owner: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          name: string
+          owner: string
+        }
+        Update: {
+          expires_at?: string
+          name?: string
+          owner?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -2119,6 +2150,7 @@ export type Database = {
               isSetofReturn: false
             }
           }
+      claim_presave_worker: { Args: { _owner: string }; Returns: boolean }
       create_monetization_import: {
         Args: {
           _notes?: string
@@ -2292,6 +2324,7 @@ export type Database = {
         Args: { _user_id: string }
         Returns: undefined
       }
+      release_presave_worker: { Args: { _owner: string }; Returns: undefined }
       rematch_monetization_import: {
         Args: { _import_id: string }
         Returns: undefined

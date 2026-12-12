@@ -1,0 +1,1 @@
+ALTER TABLE public.pre_save_actions ADD COLUMN IF NOT EXISTS spotify_retry_after timestamptz;

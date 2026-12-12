@@ -15,6 +15,27 @@
       "when": 1791392710596,
       "tag": "0001_seo_lyrics_pixels_presave_handoff",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797088271221,
+      "tag": "0002_fan_selected_spotify_playlists",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797088283277,
+      "tag": "0003_secure_playlist_selection_and_worker_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797088346364,
+      "tag": "0004_spotify_retry_backoff",
+      "breakpoints": true
     }
   ]
 }

@@ -1,83 +1,44 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { corsHeaders } from "npm:@supabase/supabase-js@2.120.0/cors";
+import { z } from "npm:zod@3";
+import { consumePlaylistSelection, hashSelectionToken, listOwnedPlaylists, refreshSpotifyCredentials, SpotifyError } from "../_shared/spotifyPlaylists.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-async function refreshToken(refreshToken: string) {
-  const clientId = Deno.env.get("SPOTIFY_CLIENT_ID");
-  const clientSecret = Deno.env.get("SPOTIFY_CLIENT_SECRET");
-  if (!clientId || !clientSecret) return null;
-  const response = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
-    },
-    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
-  });
-  if (!response.ok) return null;
-  const data = await response.json();
-  return { accessToken: data.access_token as string, expiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString() };
-}
-
-serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  if (req.method !== "POST") return new Response(JSON.stringify({ success: false, error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
+const schema = z.object({ preSaveId: z.string().uuid(), selectionToken: z.string().uuid(), operation: z.enum(["list", "select"]).default("select"), playlistId: z.string().regex(/^[A-Za-z0-9]{10,64}$/).optional() });
+serve(async req => {
+  const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return reply({ success: false, error: "Method not allowed" }, 405);
   try {
-    const { preSaveId, playlistId, selectionToken } = await req.json();
-    if (typeof preSaveId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(preSaveId) ||
-        typeof playlistId !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(playlistId) ||
-        typeof selectionToken !== "string" || !/^[0-9a-f-]{36}$/i.test(selectionToken)) {
-      return new Response(JSON.stringify({ success: false, error: "Invalid pre-save or playlist selection" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const parsed = schema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success || (parsed.data.operation === "select" && !parsed.data.playlistId)) return reply({ success: false, error: "Invalid playlist selection." }, 400);
+    const { preSaveId, selectionToken, operation, playlistId } = parsed.data;
+    const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), clientId = Deno.env.get("SPOTIFY_CLIENT_ID"), clientSecret = Deno.env.get("SPOTIFY_CLIENT_SECRET");
+    if (!url || !key || !clientId || !clientSecret) return reply({ success: false, error: "Spotify playlist selection is not configured. Please contact the artist." }, 503);
+    const db = createClient(url, key);
+    const hash = await hashSelectionToken(selectionToken);
+    const { data: action, error } = await db.from("pre_save_actions").select("id,spotify_user_id,spotify_access_token,spotify_refresh_token,token_expires_at").eq("pre_save_id", preSaveId).eq("playlist_selection_token_hash", hash).gt("playlist_selection_expires_at", new Date().toISOString()).maybeSingle();
+    if (error) { console.error("playlist_action_read", { code: error.code }); return reply({ success: false, error: "Playlist selection is temporarily unavailable. Please retry." }, 503); }
+    if (!action?.spotify_user_id) return reply({ success: false, error: "This playlist selection has expired or was already used. Please return to the campaign and reconnect Spotify." }, 410);
+    let token = action.spotify_access_token;
+    if (!token || !action.token_expires_at || new Date(action.token_expires_at).getTime() <= Date.now()) {
+      if (!action.spotify_refresh_token) return reply({ success: false, error: "Please reconnect Spotify to choose your playlist." }, 410);
+      const credentials = await refreshSpotifyCredentials(action.spotify_refresh_token, clientId, clientSecret);
+      const { error: refreshError } = await db.from("pre_save_actions").update(credentials).eq("id", action.id);
+      if (refreshError) throw new Error("Credential storage failed");
+      token = credentials.spotify_access_token;
     }
-
-    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selectionToken));
-    const selectionTokenHash = Array.from(new Uint8Array(tokenDigest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: actions, error: actionError } = await supabase
-      .from("pre_save_actions")
-      .select("id, spotify_user_id, spotify_access_token, spotify_refresh_token, token_expires_at")
-      .eq("pre_save_id", preSaveId)
-      .eq("playlist_selection_token_hash", selectionTokenHash)
-      .not("spotify_user_id", "is", null)
-      .not("spotify_refresh_token", "is", null)
-      .limit(1);
-    if (actionError || !actions?.length) throw new Error("This playlist selection link has expired. Please pre-save again.");
-
-    const action = actions[0];
-    let token = action.spotify_access_token as string;
-    if (!action.token_expires_at || new Date(action.token_expires_at) <= new Date()) {
-      const refreshed = await refreshToken(action.spotify_refresh_token as string);
-      if (!refreshed) throw new Error("Spotify authorization expired. Please pre-save again.");
-      token = refreshed.accessToken;
-      await supabase.from("pre_save_actions").update({ spotify_access_token: token, token_expires_at: refreshed.expiresAt }).eq("id", action.id);
-    }
-
-    // Verify that the selected playlist is visible to the same Spotify account.
-    let offset = 0;
-    let ownedOrFollowed = false;
-    while (offset <= 100000) {
-      const response = await fetch(`https://api.spotify.com/v1/me/playlists?limit=50&offset=${offset}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!response.ok) throw new Error("Spotify could not verify that playlist. Please choose another playlist.");
-      const page = await response.json();
-      if ((page.items ?? []).some((item: { id: string }) => item.id === playlistId)) { ownedOrFollowed = true; break; }
-      if (!page.next || !(page.items ?? []).length) break;
-      offset += page.items.length;
-    }
-    if (!ownedOrFollowed) throw new Error("That playlist is not available in the Spotify account you connected.");
-
-    const { error: updateError } = await supabase.from("pre_save_actions")
-      .update({ selected_playlist_id: playlistId, playlist_added: false, playlist_selection_token_hash: null, last_error: null })
-      .eq("id", action.id);
-    if (updateError) throw new Error("Your playlist choice could not be saved. Please try again.");
-
-    return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const playlists = await listOwnedPlaylists(token, action.spotify_user_id);
+    if (operation === "list") return reply({ success: true, playlists });
+    if (!playlists.some(p => p.id === playlistId)) return reply({ success: false, error: "Choose a playlist owned by the Spotify account you connected." }, 400);
+    // Compare-and-set consumes the exact action's token atomically. A concurrent
+    // request or replay cannot change this fan's selection (or another fan's).
+    const { data: saved, error: saveError } = await consumePlaylistSelection(db, action.id, preSaveId, hash, playlistId!);
+    if (saveError) { console.error("playlist_selection_write", { code: saveError.code }); return reply({ success: false, error: "Your choice could not be saved. Please retry." }, 503); }
+    if (!saved) return reply({ success: false, error: "This playlist selection was already used or expired. Reconnect Spotify if you need to change it." }, 410);
+    return reply({ success: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to save playlist selection";
-    return new Response(JSON.stringify({ success: false, error: message }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    console.error("playlist_selection_failed", { status: error instanceof SpotifyError ? error.status : null });
+    return reply({ success: false, error: error instanceof SpotifyError ? error.message : "Spotify playlist selection is temporarily unavailable. Please retry.", retryAfter: error instanceof SpotifyError ? error.retryAfter : 0 }, error instanceof SpotifyError && error.status === 429 ? 429 : 503);
   }
 });
