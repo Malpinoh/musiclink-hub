@@ -33,7 +33,7 @@ const SpotifyCallback = () => {
   const [spotifyContentUrl, setSpotifyContentUrl] = useState<string | null>(null);
   const [playlists, setPlaylists] = useState<Array<{ id: string; name: string; image: string | null; tracks: number; owner: string }>>([]);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>("");
-  const [savingPlaylist, setSavingPlaylist] = useState(false);
+  const [savingPlaylist, setSavingPlaylist] = useState(false);\n  const [preSaveIdForPlaylist, setPreSaveIdForPlaylist] = useState<string | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -65,7 +65,7 @@ const SpotifyCallback = () => {
     try {
       const stateData = validatePresaveState(state, sessionStorage, window.location.origin);
       const { preSaveId, action, returnUrl, redirectUri, fanId, nonce } = stateData;
-      verifiedPreSaveId = preSaveId;
+      verifiedPreSaveId = preSaveId;\n      setPreSaveIdForPlaylist(preSaveId);
       verifiedFanId = fanId ?? null;
       setReturnPath(returnUrl);
       // Consume before exchange: a code must never be exchanged twice.
