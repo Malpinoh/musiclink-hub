@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             if (::webView.isInitialized) {
                 val script = if (!codeVerifier.isNullOrBlank()) {
-                    "sessionStorage.setItem(\\"mdistro_spotify_pkce_verifier\\", " + JSONObject.quote(codeVerifier) + ");" +
+                    "sessionStorage.setItem(\"mdistro_spotify_pkce_verifier\", " + JSONObject.quote(codeVerifier) + ");" +
                         "window.location.assign(" + JSONObject.quote(callback) + ");"
                 } else {
                     "window.location.assign(" + JSONObject.quote(callback) + ");"
