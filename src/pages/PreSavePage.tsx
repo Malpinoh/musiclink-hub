@@ -191,17 +191,29 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
         });
 
         // Campaign destinations are not the same as released fanlink destinations.
-        const { data: destinations, error: destinationsError } = await supabase
+        type CampaignDestination = { id: string; platform_name: string; platform_url: string; action_type?: "presave" | "preadd" | "listen" | "notify" };
+        let { data: destinations, error: destinationsError } = await supabase
           .from("presave_streaming_links")
           .select("id, platform_name, platform_url, action_type")
           .eq("pre_save_id", data.id)
           .order("display_order")
-          // Optional DSP schema is not represented in the generated client types.
-          .returns<Array<{ id: string; platform_name: string; platform_url: string; action_type?: "presave" | "preadd" | "listen" | "notify" }>>();
+          .returns<CampaignDestination[]>();
+
+        // Compatibility with projects where the action_type migration has not
+        // been applied yet: still show every saved DSP link as a normal Play link.
+        if (destinationsError && /action_type|column .* does not exist|schema cache/i.test(destinationsError.message)) {
+          const fallback = await supabase
+            .from("presave_streaming_links")
+            .select("id, platform_name, platform_url")
+            .eq("pre_save_id", data.id)
+            .order("display_order")
+            .returns<Array<Omit<CampaignDestination, "action_type">>>();
+          destinations = fallback.data;
+          destinationsError = fallback.error;
+        }
+
         if (destinationsError) {
-          // A campaign must remain viewable even if the optional DSP-action
-          // migration has not reached the database yet.
-          console.warn("Could not load optional pre-save DSP destinations:", destinationsError);
+          console.warn("Could not load pre-save DSP destinations:", destinationsError);
           setPlatformLinks([]);
         } else {
           setPlatformLinks((destinations || []).map((item) => ({
