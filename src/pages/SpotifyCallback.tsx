@@ -25,6 +25,7 @@ const SpotifyCallback = () => {
     const code = searchParams.get("code");
     const state = searchParams.get("state");
     const error = searchParams.get("error");
+    const codeVerifier = searchParams.get("code_verifier");
 
     if (!state) {
       setStatus("error");
@@ -64,7 +65,7 @@ const SpotifyCallback = () => {
       } catch {/* ignore */}
 
       const { data, error: invokeError } = await supabase.functions.invoke("spotify-oauth-callback", {
-        body: { code, preSaveId, action, fanId, fanName, fanEmail, redirectUri },
+        body: { code, preSaveId, action, fanId, fanName, fanEmail, redirectUri, codeVerifier },
       });
 
       if (invokeError || !data?.success) {
