@@ -161,7 +161,7 @@ serve(async (req) => {
     }
 
     const db = createClient(supabaseUrl, supabaseKey);
-    const { data: campaign, error: campaignError } = await db.from("pre_saves").select("id").eq("id", preSaveId).eq("is_active", true).maybeSingle();
+    const { data: campaign, error: campaignError } = await db.from("pre_saves").select("id, spotify_artist_id").eq("id", preSaveId).eq("is_active", true).maybeSingle();
     if (campaignError || !campaign) return new Response(JSON.stringify({ success: false, error: "This pre-save campaign is unavailable." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     if (fanId) {
       const { data: fan } = await db.from("presave_fans").select("id").eq("id", fanId).eq("pre_save_id", preSaveId).maybeSingle();
@@ -224,6 +224,25 @@ serve(async (req) => {
     }
 
     if (!spotifyUserId || !access_token) throw new Error("Spotify account could not be verified. Please return to the campaign and reconnect.");
+
+    // A fan choosing Pre-save has authorized user-follow-modify.
+    // Follow the campaign artist immediately using Spotify's current Library API.
+    let artistFollowed = false;
+    let artistFollowError: string | null = null;
+    if (campaign.spotify_artist_id) {
+      const followResponse = await fetch(
+        `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(`spotify:artist:${campaign.spotify_artist_id}`)}`,
+        { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } },
+      );
+      if (followResponse.ok) artistFollowed = true;
+      else {
+        artistFollowError = `Spotify artist follow returned ${followResponse.status}`;
+        console.error("Immediate Spotify artist follow failed", { status: followResponse.status, preSaveId });
+        await logFailure("artist_follow_failed", artistFollowError, { status: followResponse.status }, preSaveId, fanId);
+      }
+    } else {
+      artistFollowError = "Campaign has no Spotify artist ID";
+    }
     const supabase = db;
     const selectionToken = crypto.randomUUID();
     const selectionTokenHash = await hashSelectionToken(selectionToken);
@@ -241,6 +260,8 @@ serve(async (req) => {
       spotify_refresh_token: refresh_token,
       token_expires_at: tokenExpiresAt,
       completed: true,
+      artist_followed: artistFollowed,
+      artist_followed_at: artistFollowed ? new Date().toISOString() : null,
       playlist_selection_token_hash: selectionTokenHash,
       playlist_selection_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
       country: geoData.country,
@@ -267,7 +288,7 @@ serve(async (req) => {
     catch { playlistError = "Spotify could not load your playlists. Retry below; your library pre-save is already confirmed."; }
 
     return new Response(
-      JSON.stringify({ success: true, playlists, selectionToken, playlistError }),
+      JSON.stringify({ success: true, playlists, selectionToken, playlistError, artistFollowed, artistFollowError }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {
