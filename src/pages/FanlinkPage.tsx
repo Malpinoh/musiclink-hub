@@ -102,6 +102,10 @@ interface PlatformLink {
   display_order: number;
 }
 
+interface PresaveDestination extends PlatformLink {
+  action_type: "presave" | "preadd" | "listen" | "notify";
+}
+
 
 interface TikTokAttribution {
   ttclid?: string;
@@ -165,6 +169,7 @@ const FanlinkPage = () => {
   const [loading, setLoading] = useState(true);
   const [fanlink, setFanlink] = useState<Fanlink | null>(null);
   const [platformLinks, setPlatformLinks] = useState<PlatformLink[]>([]);
+  const [presaveLinks, setPresaveLinks] = useState<PresaveDestination[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [theme, setTheme] = useState<LinkThemeData | null>(null);
   const [showContactForm, setShowContactForm] = useState(false);
@@ -234,9 +239,55 @@ const FanlinkPage = () => {
         .order("display_order");
 
       if (linksError) throw linksError;
-      // Use the streaming URLs configured for this fanlink directly.
-      // Campaign-specific destination overrides are intentionally not applied.
+      // Keep released listening destinations separate from pre-release campaign actions.
       setPlatformLinks(linksData || []);
+
+      // If this fanlink is the release-day destination for an active, unreleased
+      // campaign, show that campaign's Pre-Save / Pre-Add destinations as well.
+      // This is optional: a missing campaign or campaign-link query must not
+      // prevent the normal fanlink from loading.
+      const { data: campaigns, error: campaignsError } = await supabase
+        .from("pre_saves")
+        .select("id, release_date, is_released")
+        .eq("target_fanlink_id", fanlinkData.id)
+        .eq("is_active", true)
+        .eq("is_released", false)
+        .order("created_at", { ascending: false })
+        .limit(10)
+        .returns<Array<{ id: string; release_date: string | null; is_released: boolean | null }>>();
+
+      if (campaignsError) {
+        console.warn("Could not load linked pre-save campaign:", campaignsError);
+        setPresaveLinks([]);
+      } else {
+        const now = Date.now();
+        const activeCampaign = (campaigns || []).find(
+          (campaign) => !campaign.is_released &&
+            (!campaign.release_date || new Date(campaign.release_date).getTime() > now),
+        );
+
+        if (activeCampaign) {
+          const { data: campaignDestinations, error: campaignLinksError } = await supabase
+            .from("presave_streaming_links")
+            .select("id, platform_name, platform_url, display_order, action_type")
+            .eq("pre_save_id", activeCampaign.id)
+            .order("display_order")
+            .returns<PresaveDestination[]>();
+
+          if (campaignLinksError) {
+            console.warn("Could not load pre-save campaign destinations:", campaignLinksError);
+            setPresaveLinks([]);
+          } else {
+            setPresaveLinks(
+              (campaignDestinations || []).filter(
+                (destination) => destination.action_type !== "listen" && !!destination.platform_url,
+              ),
+            );
+          }
+        } else {
+          setPresaveLinks([]);
+        }
+      }
 
       // Load theme
       const { data: themeData } = await supabase
@@ -682,6 +733,64 @@ const FanlinkPage = () => {
                     <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight">Listen everywhere</h2>
                     <p className="text-sm text-muted-foreground mt-1">Choose where you want to listen.</p>
                   </div>
+
+                  {presaveLinks.length > 0 && (
+                    <div className="mb-5 space-y-2.5">
+                      <div className="px-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-primary">COMING SOON</p>
+                        <h3 className="mt-1 text-base font-semibold">Pre-Save &amp; Pre-Add</h3>
+                        <p className="mt-1 text-xs text-muted-foreground">Save this release on your preferred music platforms before it drops.</p>
+                      </div>
+                      {presaveLinks.map((link, index) => {
+                        const config = platformConfig[link.platform_name] || {
+                          icon: <Music2 className="w-6 h-6" />,
+                          color: "#888",
+                        };
+                        const actionLabel =
+                          link.action_type === "presave" ? "PRE-SAVE" :
+                          link.action_type === "preadd" ? "PRE-ADD" :
+                          link.action_type === "notify" ? "NOTIFY" : "OPEN";
+                        return (
+                          <motion.a
+                            key={link.id}
+                            href={link.platform_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => handlePlatformClick(link.platform_name)}
+                            className="mdistro-platform-link group relative flex min-h-12 items-center gap-3 rounded-full border border-black/5 bg-white px-4 py-2.5 text-black overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl"
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.2 + index * 0.045, ease: [0.16, 1, 0.3, 1] }}
+                            whileHover={{ y: -2 }}
+                            whileTap={{ scale: 0.985 }}
+                            style={{
+                              backgroundColor: theme?.button_color || "#ffffff",
+                              color: theme?.button_color ? getContrastColor(theme.button_color) : "#000000",
+                            }}
+                          >
+                            <span
+                              className="relative w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+                              style={{ color: config.color, backgroundColor: `${config.color}1F` }}
+                            >
+                              {config.icon}
+                            </span>
+                            <span className="relative flex-1 min-w-0 text-left">
+                              <span className="block font-semibold text-sm truncate text-black">
+                                {formatPlatformName(link.platform_name)}
+                              </span>
+                              <span className="block text-[10px] text-black/45 mt-0.5">
+                                {actionLabel === "PRE-ADD" ? "Add to your library before release" : "Save before release"}
+                              </span>
+                            </span>
+                            <span className="mdistro-platform-action relative inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider opacity-70 group-hover:opacity-100 transition-opacity">
+                              <span className="hidden sm:inline text-black/60">{actionLabel}</span>
+                              <ExternalLink className="w-4 h-4" />
+                            </span>
+                          </motion.a>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   <div className="space-y-2.5">
                     {platformLinks.length > 0 ? (
