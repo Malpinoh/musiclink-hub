@@ -76,8 +76,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun authorizeSpotify(clientId: String, redirectUri: String, scopes: String, state: String) {
             runOnUiThread {
-                if (state.isNotBlank()) pendingOAuthState = state
                 if (authInProgress) return@runOnUiThread
+                if (state.isNotBlank()) pendingOAuthState = state
                 if (clientId.isBlank() || redirectUri != SPOTIFY_REDIRECT_URI ||
                     state.isBlank() || state.length > 4096 || scopes.isBlank()) {
                     deliverCallback(error = "invalid_request")
