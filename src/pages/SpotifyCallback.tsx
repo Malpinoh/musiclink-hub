@@ -25,6 +25,13 @@ const SpotifyCallback = () => {
     const code = searchParams.get("code");
     const state = searchParams.get("state");
     const error = searchParams.get("error");
+    let codeVerifier = searchParams.get("code_verifier");
+    if (!codeVerifier) {
+      try {
+        codeVerifier = sessionStorage.getItem("mdistro_spotify_pkce_verifier");
+        sessionStorage.removeItem("mdistro_spotify_pkce_verifier");
+      } catch { /* The native flow will report a token-exchange error if unavailable. */ }
+    }
 
     if (!state) {
       setStatus("error");
@@ -64,7 +71,7 @@ const SpotifyCallback = () => {
       } catch {/* ignore */}
 
       const { data, error: invokeError } = await supabase.functions.invoke("spotify-oauth-callback", {
-        body: { code, preSaveId, action, fanId, fanName, fanEmail, redirectUri },
+        body: { code, preSaveId, action, fanId, fanName, fanEmail, redirectUri, codeVerifier },
       });
 
       if (invokeError || !data?.success) {
