@@ -30,20 +30,23 @@ serve(async (req) => {
   try {
     const { preSaveId, playlistId, selectionToken } = await req.json();
     if (typeof preSaveId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(preSaveId) ||
-        typeof playlistId !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(playlistId) ||\n        typeof selectionToken !== "string" || !/^[0-9a-f-]{36}$/i.test(selectionToken)) {
+        typeof playlistId !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(playlistId) ||
+        typeof selectionToken !== "string" || !/^[0-9a-f-]{36}$/i.test(selectionToken)) {
       return new Response(JSON.stringify({ success: false, error: "Invalid pre-save or playlist selection" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selectionToken));
+    const selectionTokenHash = Array.from(new Uint8Array(tokenDigest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: actions, error: actionError } = await supabase
       .from("pre_save_actions")
       .select("id, spotify_user_id, spotify_access_token, spotify_refresh_token, token_expires_at")
       .eq("pre_save_id", preSaveId)
+      .eq("playlist_selection_token_hash", selectionTokenHash)
       .not("spotify_user_id", "is", null)
       .not("spotify_refresh_token", "is", null)
-      .order("created_at", { ascending: false })
       .limit(1);
-    if (actionError || !actions?.length) throw new Error("Your Spotify authorization could not be found. Please pre-save again.");
+    if (actionError || !actions?.length) throw new Error("This playlist selection link has expired. Please pre-save again.");
 
     const action = actions[0];
     let token = action.spotify_access_token as string;
@@ -54,7 +57,7 @@ serve(async (req) => {
       await supabase.from("pre_save_actions").update({ spotify_access_token: token, token_expires_at: refreshed.expiresAt }).eq("id", action.id);
     }
 
-    // Confirm that Spotify lists this playlist for the same account that authorized the pre-save.
+    // Verify that the selected playlist is visible to the same Spotify account.
     let offset = 0;
     let ownedOrFollowed = false;
     while (offset <= 100000) {
