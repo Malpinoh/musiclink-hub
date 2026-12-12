@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val START_URL = "https://md.malpinohdistro.com.ng"
         private const val ALLOWED_HOST = "md.malpinohdistro.com.ng"
-        private const val SPOTIFY_REDIRECT_URI = "mdistrolink://spotify-callback"
+        private const val SPOTIFY_REDIRECT_URI = "mdistrolink://spotify-callback/spotify"
         private const val SPOTIFY_REQUEST_CODE = 7301
     }
 
