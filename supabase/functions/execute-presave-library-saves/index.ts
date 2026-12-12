@@ -53,7 +53,7 @@ async function addToPlaylist(token: string, playlistId: string, albumId: string)
     const albumData = await ar.json();
     const uris = (albumData.items ?? []).map((t: { uri: string }) => t.uri).filter(Boolean);
     if (uris.length === 0) return false;
-    const r = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+    const r = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ uris }),
@@ -116,7 +116,7 @@ serve(async (req) => {
         .from("pre_save_actions")
         .select("*")
         .eq("pre_save_id", ps.id)
-        .or("library_saved.eq.false,email_sent.eq.false")
+        .or("library_saved.eq.false,email_sent.eq.false,playlist_added.eq.false")
         .not("spotify_refresh_token", "is", null);
       if (!actions) continue;
 
@@ -146,8 +146,8 @@ serve(async (req) => {
             if (ok) { updates.artist_followed = true; updates.artist_followed_at = new Date().toISOString(); followed++; }
           }
 
-          if (ps.auto_add_to_playlist && ps.playlist_id && !action.playlist_added && ps.spotify_album_id) {
-            const ok = await addToPlaylist(token, ps.playlist_id, ps.spotify_album_id);
+          if (action.selected_playlist_id && !action.playlist_added && ps.spotify_album_id) {
+            const ok = await addToPlaylist(token, action.selected_playlist_id, ps.spotify_album_id);
             if (ok) { updates.playlist_added = true; updates.playlist_added_at = new Date().toISOString(); playlisted++; }
           }
 

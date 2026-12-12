@@ -222,7 +222,7 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseKey);
     const tokenExpiresAt = new Date(Date.now() + expires_in * 1000).toISOString();
 
-    const { error: insertError } = await supabase.from("pre_save_actions").insert({
+    const { data: insertedAction, error: insertError } = await supabase.from("pre_save_actions").insert({
       pre_save_id: preSaveId,
       action_type: action || "save_and_follow",
       fan_id: fanId ?? null,
@@ -236,7 +236,7 @@ serve(async (req) => {
       completed: true,
       country: geoData.country,
       city: geoData.city,
-    });
+    }).select("id").single();
 
     if (insertError) {
       console.error("Error storing pre-save action:", insertError);
@@ -254,8 +254,38 @@ serve(async (req) => {
 
     console.log(`Pre-save recorded: spotify=${spotifyUserId}, fan=${fanId}, presave=${preSaveId}`);
 
+    // Return a minimal list of the connected fan’s playlists for explicit selection.
+    let playlists: Array<{ id: string; name: string; image: string | null; tracks: number; owner: string }> = [];
+    try {
+      const playlistRes = await fetch("https://api.spotify.com/v1/me/playlists?limit=50", {
+        headers: { Authorization: `Bearer ${access_token}` },
+      });
+      if (playlistRes.ok) {
+        const playlistData = await playlistRes.json();
+        playlists = (playlistData.items ?? []).filter((p: any) => p?.id && p?.name).map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          image: p.images?.[0]?.url ?? null,
+          tracks: p.items?.total ?? p.tracks?.total ?? 0,
+          owner: p.owner?.display_name ?? p.owner?.id ?? "Spotify user",
+        }));
+      } else {
+        await logFailure("spotify_playlists_fetch_failed", `Spotify playlist listing returned ${playlistRes.status}`, {}, preSaveId, fanId);
+      }
+    } catch (e) {
+      console.error("Spotify playlist listing failed:", e);
+    }
+
+    const selectionToken = crypto.randomUUID();
+    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(selectionToken));
+    const selectionTokenHash = Array.from(new Uint8Array(tokenDigest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const { error: tokenStoreError } = await supabase.from("pre_save_actions")
+      .update({ playlist_selection_token_hash: selectionTokenHash })
+      .eq("id", insertedAction.id);
+    if (tokenStoreError) throw new Error("Could not prepare secure playlist selection.");
+
     return new Response(
-      JSON.stringify({ success: true, spotifyUserId }),
+      JSON.stringify({ success: true, spotifyUserId, playlists, selectionToken }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error: unknown) {
