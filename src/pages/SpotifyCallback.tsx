@@ -1,10 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Loader2, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, CheckCircle, XCircle, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { logApiError } from "@/lib/apiLogger";
 import { clearPresaveState, validatePresaveState } from "@/lib/spotifyOAuthState";
+
+const getSpotifyContentUrl = (spotifyUri: string | null, albumId: string | null): string | null => {
+  if (spotifyUri) {
+    if (spotifyUri.startsWith("https://open.spotify.com/")) {
+      try {
+        const url = new URL(spotifyUri);
+        if (url.hostname === "open.spotify.com" && /^\/(album|track|artist|playlist|episode|show)\/[A-Za-z0-9]+/.test(url.pathname)) {
+          return url.toString();
+        }
+      } catch { /* Fall through to the Spotify URI parser. */ }
+    }
+
+    const match = spotifyUri.match(/^spotify:(album|track|artist|playlist|episode|show):([A-Za-z0-9]+)$/);
+    if (match) return `https://open.spotify.com/${match[1]}/${match[2]}`;
+  }
+
+  return albumId ? `https://open.spotify.com/album/${encodeURIComponent(albumId)}` : null;
+};
 
 const SpotifyCallback = () => {
   const [searchParams] = useSearchParams();
@@ -12,6 +30,7 @@ const SpotifyCallback = () => {
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
   const [returnPath, setReturnPath] = useState<string | null>(null);
+  const [spotifyContentUrl, setSpotifyContentUrl] = useState<string | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -71,6 +90,21 @@ const SpotifyCallback = () => {
         throw new Error(invokeError?.message || data?.error || "Failed to complete authorization");
       }
 
+      // Resolve the release's Spotify destination only after the server confirms
+      // the pre-save operation. The public campaign record already exposes these
+      // fields to visitors, so this uses the same read path.
+      const { data: release, error: releaseError } = await supabase
+        .from("pre_saves")
+        .select("spotify_uri, spotify_album_id")
+        .eq("id", preSaveId)
+        .maybeSingle();
+
+      if (releaseError) {
+        console.warn("Could not load Spotify release destination:", releaseError);
+      } else if (release) {
+        setSpotifyContentUrl(getSpotifyContentUrl(release.spotify_uri, release.spotify_album_id));
+      }
+
       try { sessionStorage.removeItem(`presave_fan_${preSaveId}`); } catch { /* Confirmation must survive storage restrictions. */ }
       // Keep a browser-local completion marker so reloading the campaign does not
       // show the visitor the same Spotify pre-save CTA again.
@@ -80,11 +114,7 @@ const SpotifyCallback = () => {
         // Storage may be disabled; successful Spotify authorization still stands.
       }
       setStatus("success");
-      setMessage("Pre-save confirmed! We'll save this to your library on release day.");
-
-      setTimeout(() => {
-        if (returnUrl) navigate(returnUrl);
-      }, 2000);
+      setMessage("Pre-save confirmed! Your release is saved. You can now open it in Spotify.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       console.error("Callback error:", err);
@@ -115,7 +145,22 @@ const SpotifyCallback = () => {
           <>
             <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-4" />
             <h1 className="font-display text-xl font-bold mb-2">You're in! 🎉</h1>
-            <p className="text-muted-foreground">{message}</p>
+            <p className="text-muted-foreground mb-5">{message}</p>
+            {spotifyContentUrl ? (
+              <Button className="mb-3 w-full" onClick={() => window.location.assign(spotifyContentUrl)}>
+                <ExternalLink className="w-4 h-4 mr-2" />
+                Open in Spotify
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground mb-4">
+                Your pre-save is complete. The Spotify release link is not available yet.
+              </p>
+            )}
+            {returnPath && (
+              <Button variant="outline" className="w-full" onClick={() => navigate(returnPath)}>
+                Return to campaign
+              </Button>
+            )}
           </>
         )}
         {status === "error" && (
