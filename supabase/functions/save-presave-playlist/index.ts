@@ -28,9 +28,9 @@ serve(async (req) => {
   if (req.method !== "POST") return new Response(JSON.stringify({ success: false, error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
-    const { preSaveId, playlistId } = await req.json();
+    const { preSaveId, playlistId, selectionToken } = await req.json();
     if (typeof preSaveId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(preSaveId) ||
-        typeof playlistId !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(playlistId)) {
+        typeof playlistId !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(playlistId) ||\n        typeof selectionToken !== "string" || !/^[0-9a-f-]{36}$/i.test(selectionToken)) {
       return new Response(JSON.stringify({ success: false, error: "Invalid pre-save or playlist selection" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
@@ -68,7 +68,7 @@ serve(async (req) => {
     if (!ownedOrFollowed) throw new Error("That playlist is not available in the Spotify account you connected.");
 
     const { error: updateError } = await supabase.from("pre_save_actions")
-      .update({ selected_playlist_id: playlistId, playlist_added: false, last_error: null })
+      .update({ selected_playlist_id: playlistId, playlist_added: false, playlist_selection_token_hash: null, last_error: null })
       .eq("id", action.id);
     if (updateError) throw new Error("Your playlist choice could not be saved. Please try again.");
 
