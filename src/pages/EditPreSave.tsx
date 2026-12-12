@@ -296,32 +296,47 @@ const EditPreSave = () => {
 
       if (error) throw error;
 
-      // Save streaming links
-      for (const link of streamingLinks) {
-        if (!link.platform_name || !link.platform_url) continue;
-        if (link.id) {
-          await supabase.from("presave_streaming_links").update({
-            platform_name: link.platform_name,
-            platform_url: link.platform_url,
-            action_type: link.action_type || "listen",
-            display_order: link.display_order,
-          }).eq("id", link.id);
-        } else {
-          await supabase.from("presave_streaming_links").insert({
-            pre_save_id: preSave.id,
-            platform_name: link.platform_name,
-            platform_url: link.platform_url,
-            action_type: link.action_type || "listen",
-            display_order: link.display_order,
-          });
+      // Save streaming links and never report success when a DSP destination failed.
+      for (const [index, link] of streamingLinks.entries()) {
+        const platformName = link.platform_name.trim();
+        const platformUrl = link.platform_url.trim();
+        if (!platformName && !platformUrl) continue;
+        if (!platformName || !platformUrl) {
+          throw new Error(`Complete the platform name and URL for streaming link ${index + 1}, or remove the empty row.`);
+        }
+
+        const payload = {
+          platform_name: platformName,
+          platform_url: platformUrl,
+          action_type: link.action_type || "listen",
+          display_order: link.display_order ?? index + 1,
+        };
+        const result = link.id
+          ? await supabase.from("presave_streaming_links").update(payload).eq("id", link.id).eq("pre_save_id", preSave.id)
+          : await supabase.from("presave_streaming_links").insert({ ...payload, pre_save_id: preSave.id });
+
+        // Older Lovable Cloud databases may not yet have the action_type migration.
+        // Retry without that optional column so existing DSP destinations remain usable.
+        if (result.error && /action_type|column .* does not exist|schema cache/i.test(result.error.message)) {
+          const legacyPayload = {
+            platform_name: platformName,
+            platform_url: platformUrl,
+            display_order: link.display_order ?? index + 1,
+          };
+          const retry = link.id
+            ? await supabase.from("presave_streaming_links").update(legacyPayload).eq("id", link.id).eq("pre_save_id", preSave.id)
+            : await supabase.from("presave_streaming_links").insert({ ...legacyPayload, pre_save_id: preSave.id });
+          if (retry.error) throw new Error(`Could not save ${platformName}: ${retry.error.message}`);
+        } else if (result.error) {
+          throw new Error(`Could not save ${platformName}: ${result.error.message}`);
         }
       }
 
-      toast.success("Pre-save updated successfully!");
+      toast.success("Pre-save and streaming links updated successfully!");
       navigate("/dashboard");
     } catch (error) {
       console.error("Error saving pre-save:", error);
-      toast.error("Failed to save changes");
+      toast.error(error instanceof Error ? error.message : "Failed to save changes");
     } finally {
       setSaving(false);
     }
