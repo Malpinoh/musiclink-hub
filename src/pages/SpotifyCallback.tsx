@@ -96,7 +96,12 @@ const SpotifyCallback = () => {
       });
 
       if (invokeError || !data?.success) {
-        throw new Error(invokeError?.message || data?.error || "Failed to complete authorization");
+        let detail = data?.error || data?.message;
+        if (!detail && invokeError && "context" in invokeError && invokeError.context instanceof Response) {
+          const payload = await invokeError.context.json().catch(() => ({}));
+          detail = payload?.error || payload?.message || payload?.step;
+        }
+        throw new Error(detail || invokeError?.message || "Failed to complete authorization");
       }
 
       // Resolve the release's Spotify destination only after the server confirms
