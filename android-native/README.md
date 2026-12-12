@@ -5,7 +5,7 @@ This lightweight Android wrapper loads the existing MDistro Link website and add
 ## Package identity
 
 - Android application ID: com.malpinoh.mdistrolink
-- Spotify redirect URI: mdistrolink://spotify-callback
+- Spotify redirect URI: mdistrolink://spotify-callback/spotify
 - Website: https://md.malpinohdistro.com.ng
 - Spotify Auth Library: com.spotify.android:auth:5.0.0
 
@@ -23,7 +23,7 @@ Do not change the application ID or redirect URI after registering them with Spo
 
 Use the same Spotify application client ID already configured for MDistro Link. Add this exact redirect URI:
 
-mdistrolink://spotify-callback
+mdistrolink://spotify-callback/spotify
 
 Register the Android package name and signing certificate fingerprint in the Spotify Developer Dashboard if requested by the dashboard. Generate fingerprints from the actual signing key used for the build. Never commit a signing keystore or passwords.
 
