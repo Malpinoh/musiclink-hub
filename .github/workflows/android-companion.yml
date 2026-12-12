@@ -44,6 +44,9 @@ jobs:
       - name: Build debug APK
         run: gradle -p android-native assembleDebug
 
+      - name: Print debug signing certificate fingerprints
+        run: keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
