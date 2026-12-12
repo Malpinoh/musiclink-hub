@@ -13,6 +13,7 @@ export const SPOTIFY_PRESAVE_SCOPES = [
   "playlist-modify-public",
   "playlist-modify-private",
   "user-read-email",
+  "user-read-private",
 ].join(" ");
 
 export interface PresaveOAuthState {
