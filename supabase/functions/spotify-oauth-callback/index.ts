@@ -105,7 +105,7 @@ serve(async (req) => {
     const isLocalDevelopment =
       parsedRedirect?.protocol === "http:" &&
       (parsedRedirect.hostname === "localhost" || parsedRedirect.hostname === "127.0.0.1");
-    const validRedirect =
+    const isBrowserRedirect =
       !!requestOrigin &&
       !!parsedRedirect &&
       parsedRedirect.origin === requestOrigin &&
@@ -113,6 +113,14 @@ serve(async (req) => {
       !parsedRedirect.search &&
       !parsedRedirect.hash &&
       (parsedRedirect.protocol === "https:" || isLocalDevelopment);
+
+    // Native Android auth returns through Spotify auth-lib to the companion
+    // app. Its WebView calls this function from the canonical production origin.
+    const isNativeAndroidRedirect =
+      requestOrigin === "https://md.malpinohdistro.com.ng" &&
+      redirectUri === "mdistrolink://spotify-callback";
+
+    const validRedirect = isBrowserRedirect || isNativeAndroidRedirect;
 
     if (!validRedirect) {
       await logFailure("invalid_redirect_uri", "Spotify callback URI did not match the invoking origin", {
