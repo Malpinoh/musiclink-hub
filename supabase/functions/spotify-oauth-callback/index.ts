@@ -230,15 +230,25 @@ serve(async (req) => {
     let artistFollowed = false;
     let artistFollowError: string | null = null;
     if (campaign.spotify_artist_id) {
-      const followResponse = await fetch(
-        `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(`spotify:artist:${campaign.spotify_artist_id}`)}`,
-        { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } },
-      );
+      // The editor may store either a bare Spotify artist ID or a full URI.
+      // Normalize both formats to exactly one spotify:artist: prefix.
+      const rawArtistId = String(campaign.spotify_artist_id).trim();
+      const artistId = rawArtistId.replace(/^spotify:artist:/i, "").trim();
+      if (!/^[A-Za-z0-9]{22}$/.test(artistId)) {
+        artistFollowError = "Campaign Spotify Artist ID is not a valid Spotify artist ID";
+        await logFailure("artist_follow_invalid_id", artistFollowError, { storedValueHasUriPrefix: /^spotify:artist:/i.test(rawArtistId) }, preSaveId, fanId);
+      } else {
+        const artistUri = `spotify:artist:${artistId}`;
+        const followResponse = await fetch(
+          `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(artistUri)}`,
+          { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } },
+        );
       if (followResponse.ok) artistFollowed = true;
       else {
         artistFollowError = `Spotify artist follow returned ${followResponse.status}`;
         console.error("Immediate Spotify artist follow failed", { status: followResponse.status, preSaveId });
         await logFailure("artist_follow_failed", artistFollowError, { status: followResponse.status }, preSaveId, fanId);
+        }
       }
     } else {
       artistFollowError = "Campaign has no Spotify artist ID";
