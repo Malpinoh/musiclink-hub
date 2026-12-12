@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { logApiError } from "@/lib/apiLogger";
 import { createPresaveState } from "./spotifyOAuthState";
 
-export const NATIVE_SPOTIFY_REDIRECT_URI = "mdistrolink://spotify-callback";
+export const NATIVE_SPOTIFY_REDIRECT_URI = "mdistrolink://spotify-callback/spotify";
 
 declare global {
   interface Window {
