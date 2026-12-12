@@ -88,7 +88,7 @@ serve(async (req) => {
       for (const action of actions) {
         if (Date.now() >= deadline) return reply({ success: true, saved, followed, playlisted, emailed, errors, deferred: true });
         if (action.spotify_retry_after && Date.parse(action.spotify_retry_after) > Date.now()) continue;
-        if (action.library_saved && (!ps.auto_follow_artist || action.artist_followed || !ps.spotify_artist_id) && (!action.selected_playlist_id || action.playlist_added) && (!ps.send_release_email || action.email_sent || !(action.fan_email || action.email))) continue;
+        if (action.library_saved && (action.artist_followed || !ps.spotify_artist_id) && (!action.selected_playlist_id || action.playlist_added) && (!ps.send_release_email || action.email_sent || !(action.fan_email || action.email))) continue;
         let token = action.spotify_access_token;
         const updates: Record<string, unknown> = { last_error: null, spotify_retry_after: null };
         try {
@@ -119,8 +119,8 @@ serve(async (req) => {
             await spotifyRequest(`https://api.spotify.com/v1/me/albums?ids=${encodeURIComponent(ps.spotify_album_id)}`, token, { method: "PUT" });
             updates.library_saved = true; updates.library_saved_at = new Date().toISOString(); saved++;
           });
-          if (ps.auto_follow_artist && !action.artist_followed && ps.spotify_artist_id) await attempt(async () => {
-            await spotifyRequest(`https://api.spotify.com/v1/me/following?type=artist&ids=${encodeURIComponent(ps.spotify_artist_id)}`, token, { method: "PUT" });
+          if (!action.artist_followed && ps.spotify_artist_id) await attempt(async () => {
+            await spotifyRequest(`https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(`spotify:artist:${ps.spotify_artist_id}`)}`, token, { method: "PUT" });
             updates.artist_followed = true; updates.artist_followed_at = new Date().toISOString(); followed++;
           });
           if (shouldAddSelectedPlaylist(action, { ...ps, is_released: true })) await attempt(async () => {
