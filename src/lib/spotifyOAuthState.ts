@@ -7,7 +7,7 @@ export interface StoredPresaveState {
 }
 
 const KEY = "mdistro_spotify_oauth_";
-const NATIVE_REDIRECT_URI = "mdistrolink://spotify-callback";
+const NATIVE_REDIRECT_URI = "mdistrolink://spotify-callback/spotify";
 const isAllowedRedirect = (redirectUri: string, origin: string) =>
   redirectUri === `${origin}/callback/spotify` || redirectUri === NATIVE_REDIRECT_URI;
 const MAX_AGE = 30 * 60 * 1000;
