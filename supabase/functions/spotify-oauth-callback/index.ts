@@ -239,15 +239,23 @@ serve(async (req) => {
         await logFailure("artist_follow_invalid_id", artistFollowError, { storedValueHasUriPrefix: /^spotify:artist:/i.test(rawArtistId) }, preSaveId, fanId);
       } else {
         const artistUri = `spotify:artist:${artistId}`;
-        const followResponse = await fetch(
-          `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(artistUri)}`,
-          { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } },
-        );
-      if (followResponse.ok) artistFollowed = true;
-      else {
-        artistFollowError = `Spotify artist follow returned ${followResponse.status}`;
-        console.error("Immediate Spotify artist follow failed", { status: followResponse.status, preSaveId });
-        await logFailure("artist_follow_failed", artistFollowError, { status: followResponse.status }, preSaveId, fanId);
+        try {
+          const followResponse = await fetch(
+            `https://api.spotify.com/v1/me/library?uris=${encodeURIComponent(artistUri)}`,
+            { method: "PUT", headers: { Authorization: `Bearer ${access_token}` } },
+          );
+          if (followResponse.ok) artistFollowed = true;
+          else {
+            artistFollowError = `Spotify artist follow returned ${followResponse.status}`;
+            console.error("Immediate Spotify artist follow failed", { status: followResponse.status, preSaveId });
+            await logFailure("artist_follow_failed", artistFollowError, { status: followResponse.status }, preSaveId, fanId);
+          }
+        } catch (followError) {
+          // Artist follow is an additional action: a transient Spotify failure
+          // must never prevent the fan's core pre-save from being recorded.
+          artistFollowError = followError instanceof Error ? followError.message : "Spotify artist follow request failed";
+          console.error("Immediate Spotify artist follow request failed", { preSaveId, message: artistFollowError });
+          await logFailure("artist_follow_request_failed", artistFollowError, {}, preSaveId, fanId);
         }
       }
     } else {
