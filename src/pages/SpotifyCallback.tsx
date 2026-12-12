@@ -31,6 +31,9 @@ const SpotifyCallback = () => {
   const [message, setMessage] = useState("");
   const [returnPath, setReturnPath] = useState<string | null>(null);
   const [spotifyContentUrl, setSpotifyContentUrl] = useState<string | null>(null);
+  const [playlists, setPlaylists] = useState<Array<{ id: string; name: string; image: string | null; tracks: number; owner: string }>>([]);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>("");
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -105,16 +108,17 @@ const SpotifyCallback = () => {
         setSpotifyContentUrl(getSpotifyContentUrl(release.spotify_uri, release.spotify_album_id));
       }
 
+      setPlaylists(Array.isArray(data.playlists) ? data.playlists : []);
       try { sessionStorage.removeItem(`presave_fan_${preSaveId}`); } catch { /* Confirmation must survive storage restrictions. */ }
       // Keep a browser-local completion marker so reloading the campaign does not
       // show the visitor the same Spotify pre-save CTA again.
       try {
-        if (preSaveId) localStorage.setItem(`mdistro_presaved_${preSaveId}`, "true");
+        // Set only after the fan confirms their playlist choice.
       } catch {
         // Storage may be disabled; successful Spotify authorization still stands.
       }
       setStatus("success");
-      setMessage("Pre-save confirmed! Your release is saved. You can now open it in Spotify.");
+      setMessage("Your Spotify pre-save is confirmed. Choose one of your playlists for the release-day pre-add.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       console.error("Callback error:", err);
@@ -146,7 +150,7 @@ const SpotifyCallback = () => {
             <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-4" />
             <h1 className="font-display text-xl font-bold mb-2">You're in! 🎉</h1>
             <p className="text-muted-foreground mb-5">{message}</p>
-            {spotifyContentUrl ? (
+            {playlists.length > 0 ? (\n              <div className="mb-4 rounded-xl border p-4 text-left">\n                <h2 className="mb-2 font-semibold">Choose your Spotify playlist</h2>\n                <p className="mb-3 text-sm text-muted-foreground">The release tracks will be added to this playlist when the music is available.</p>\n                <div className="max-h-64 space-y-2 overflow-y-auto">\n                  {playlists.map((playlist) => (\n                    <button key={playlist.id} type="button" onClick={() => setSelectedPlaylistId(playlist.id)} className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left ${selectedPlaylistId === playlist.id ? "border-green-500 bg-green-500/10" : "border-border"}`}>\n                      {playlist.image ? <img src={playlist.image} alt="" className="h-10 w-10 rounded object-cover" /> : <div className="h-10 w-10 rounded bg-muted" />}\n                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{playlist.name}</span><span className="block text-xs text-muted-foreground">{playlist.tracks} tracks · {playlist.owner}</span></span>\n                      {selectedPlaylistId === playlist.id ? <CheckCircle className="h-5 w-5 text-green-500" /> : null}\n                    </button>\n                  ))}\n                </div>\n                <Button className="mt-3 w-full" disabled={!selectedPlaylistId || savingPlaylist} onClick={handlePlaylistSelection}>{savingPlaylist ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Confirm playlist</Button>\n              </div>\n            ) : null}\n            {spotifyContentUrl ? (
               <Button className="mb-3 w-full" onClick={() => window.location.assign(spotifyContentUrl)}>
                 <ExternalLink className="w-4 h-4 mr-2" />
                 Open in Spotify
