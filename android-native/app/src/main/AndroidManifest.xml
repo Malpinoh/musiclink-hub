@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.spotify.music" />
+    </queries>
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -34,7 +37,7 @@
                 <data
                     android:scheme="mdistrolink"
                     android:host="spotify-callback"
-                    android:path="/" />
+                    android:path="/spotify" />
             </intent-filter>
         </activity>
     </application>
