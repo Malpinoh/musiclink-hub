@@ -1,5 +1,5 @@
 import { getCurrentShareUrl, PUBLIC_SITE_URL } from "@/lib/shareUrl";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trackEvent } from "@/lib/analytics";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -346,7 +346,9 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
         new URLSearchParams(window.location.search).get("native_app_attempted") !== "1") {
       const fallback = new URL(window.location.href);
       fallback.searchParams.set("native_app_attempted", "1");
-      const pathAndQuery = window.location.pathname + window.location.search;
+      const appTarget = new URL(window.location.href);
+      appTarget.searchParams.set("native_autostart", "1");
+      const pathAndQuery = appTarget.pathname + appTarget.search;
       const intentUrl = "intent://" + window.location.host + pathAndQuery +
         "#Intent;scheme=https;package=com.malpinoh.mdistrolink;S.browser_fallback_url=" +
         encodeURIComponent(fallback.toString()) + ";end";
@@ -427,6 +429,18 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
     }
   };
 
+  const nativeAutoStartConsumed = useRef(false);
+  useEffect(() => {
+    if (!preSave || !window.MDistroNativeSpotify || nativeAutoStartConsumed.current) return;
+    const current = new URL(window.location.href);
+    if (current.searchParams.get("native_autostart") !== "1") return;
+    nativeAutoStartConsumed.current = true;
+    current.searchParams.delete("native_autostart");
+    window.history.replaceState({}, "", current.pathname + current.search + current.hash);
+    void handleSpotifyPresave();
+    // The URL flag is consumed before the handler runs, preventing repeat auth.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preSave?.id]);
 
   const getCountdown = () => {
     if (!preSave?.release_date) return null;
