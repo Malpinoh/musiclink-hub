@@ -144,7 +144,6 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
   const [futureSubmitting, setFutureSubmitting] = useState(false);
   const [futureSubscribed, setFutureSubscribed] = useState(false);
   const [futureError, setFutureError] = useState<string | null>(null);
-  const [spotifyBrowserUrl, setSpotifyBrowserUrl] = useState<string | null>(null);
   // Persist the completed Spotify pre-save state on this browser across reloads.
   const [spotifyPresaved, setSpotifyPresaved] = useState(false);
   // Debug / error surfacing for the Spotify pre-save flow.
@@ -379,12 +378,12 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
         `presave_fan_${preSave.id}`,
         JSON.stringify({ fanId, name: fanName.trim(), email: fanEmail.trim().toLowerCase() }),
       );
-      // Keep the authorization URL on the campaign page until the visitor
-      // explicitly continues. This gives mobile browsers a direct user gesture
-      // for any OS/app-link handling, while preserving the same tab and its
-      // sessionStorage-backed OAuth state for the callback.
-      setSpotifyBrowserUrl(authorizeUrl);
-      setSubmitting(false);
+      // Navigate directly on the first pre-save tap. Spotify's HTTPS
+      // authorization URL is the supported web handoff: mobile browsers may
+      // open Spotify when the app can handle the link, and otherwise keep the
+      // authorization flow in the browser. Keep the same tab so the
+      // sessionStorage-backed OAuth state survives the callback.
+      window.location.assign(authorizeUrl);
     } catch (err) {
       console.error(err);
       const message = err instanceof Error ? err.message : "Could not start Spotify pre-save.";
@@ -542,42 +541,22 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
               </div>
             )}
 
-            {!preSave.is_released && !spotifyBrowserUrl && (
-              <Button
-                type="button"
-                size="lg"
-                className="mt-6 min-h-[52px] w-full rounded-2xl bg-[#00c853] text-black hover:bg-[#00b94b] font-semibold shadow-[0_12px_35px_rgba(0,200,83,.22)]"
-                disabled={submitting || spotifyPresaved}
-                onClick={handleSpotifyPresave}
-              >
-                {submitting ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <SpotifyIcon />}
-                {spotifyPresaved ? "Already Pre-Saved" : "Pre-Save on Spotify"}
-              </Button>
-            )}
-            {spotifyBrowserUrl && (
-              <div className="mt-6 rounded-2xl border border-[#1DB954]/30 bg-[#1DB954]/10 p-4 text-left">
-                <p className="text-sm font-semibold">Your Spotify authorization is ready</p>
-                <p className="mt-1 text-xs leading-relaxed text-white/65">
-                  Continue below. Depending on your phone and browser, Spotify may open in its app; otherwise, authorization will continue in this browser.
-                </p>
+            {!preSave.is_released && (
+              <>
                 <Button
-                  asChild
-                  size="lg"
-                  className="mt-4 min-h-[50px] w-full rounded-xl bg-[#00c853] text-black hover:bg-[#00b94b] font-semibold"
-                >
-                  <a href={spotifyBrowserUrl}>
-                    <SpotifyIcon />
-                    Continue to Spotify
-                  </a>
-                </Button>
-                <button
                   type="button"
-                  className="mt-3 w-full text-center text-xs font-medium text-white/65 underline underline-offset-4"
-                  onClick={() => setSpotifyBrowserUrl(null)}
+                  size="lg"
+                  className="mt-6 min-h-[52px] w-full rounded-2xl bg-[#00c853] text-black hover:bg-[#00b94b] font-semibold shadow-[0_12px_35px_rgba(0,200,83,.22)]"
+                  disabled={submitting || spotifyPresaved}
+                  onClick={handleSpotifyPresave}
                 >
-                  Cancel and return to campaign
-                </button>
-              </div>
+                  {submitting ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <SpotifyIcon />}
+                  {spotifyPresaved ? "Already Pre-Saved" : "Pre-Save on Spotify"}
+                </Button>
+                <p className="mt-2 text-center text-xs leading-relaxed text-white/55">
+                  Continue in the Spotify app when available, or authorize securely in your browser.
+                </p>
+              </>
             )}
 
             {platformLinks.length > 0 && (
