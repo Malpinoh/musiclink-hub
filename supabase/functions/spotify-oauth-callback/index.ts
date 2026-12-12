@@ -207,7 +207,7 @@ serve(async (req) => {
     const tokens = await tokenResponse.json();
     const { access_token, refresh_token, expires_in } = tokens;
 
-    // Fetch Spotify profile
+    // Fetch Spotify profile. Request both email and private-profile access in OAuth.
     let spotifyUserId: string | null = null;
     let spotifyEmail: string | null = null;
     try {
@@ -216,14 +216,29 @@ serve(async (req) => {
       });
       if (profileRes.ok) {
         const profile = await profileRes.json();
-        spotifyUserId = profile.id ?? null;
-        spotifyEmail = profile.email ?? null;
+        spotifyUserId = typeof profile.id === "string" ? profile.id : null;
+        spotifyEmail = typeof profile.email === "string" ? profile.email : null;
+        if (!spotifyUserId) {
+          await logFailure("spotify_profile_missing_id", "Spotify profile response did not include a user ID", {
+            status: profileRes.status, hasEmail: !!spotifyEmail,
+          }, preSaveId, fanId);
+        }
+      } else {
+        const responseText = await profileRes.text().catch(() => "");
+        console.error("Spotify profile request failed", { status: profileRes.status });
+        await logFailure("spotify_profile_request_failed", `Spotify profile request returned ${profileRes.status}`, {
+          status: profileRes.status, response: responseText.slice(0, 500),
+        }, preSaveId, fanId);
       }
     } catch (e) {
-      console.error("Profile fetch failed:", e);
+      const profileError = e instanceof Error ? e.message : "Unknown Spotify profile request error";
+      console.error("Profile fetch failed:", profileError);
+      await logFailure("spotify_profile_fetch_exception", profileError, {}, preSaveId, fanId);
     }
 
-    if (!spotifyUserId || !access_token) throw new Error("Spotify account could not be verified. Please return to the campaign and reconnect.");
+    if (!spotifyUserId || !access_token) {
+      throw new Error("Spotify did not return your account profile. Please reconnect and approve the requested profile permissions.");
+    }
 
     // A fan choosing Pre-save has authorized user-follow-modify.
     // Follow the campaign artist immediately using Spotify's current Library API.
