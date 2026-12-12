@@ -16,7 +16,7 @@ import MetaTags from "@/components/MetaTags";
 import { buildPresaveMeta } from "@/lib/seoMeta";
 import { getShareablePresaveUrl } from "@/lib/shareUrl";
 import logo from "@/assets/logo.png";
-import { buildSpotifyAuthorizeUrl, getPresaveRedirectUri } from "@/lib/spotifyAuth";
+import { buildSpotifyAuthorizeUrl, getPresaveRedirectUri, NATIVE_SPOTIFY_REDIRECT_URI } from "@/lib/spotifyAuth";
 import { readSubscriptionResponse } from "@/lib/subscriptionResponse";
 import HouseAdSlot from "@/components/HouseAdSlot";
 import { RetargetingPixels } from "@/components/RetargetingPixels";
@@ -339,6 +339,20 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
 
   const handleSpotifyPresave = async () => {
     if (!preSave || !validateOptional()) return;
+
+    // Hand off to the installed MDistro Link Android app synchronously from
+    // the tap. If it is not installed, Chrome returns to the browser campaign.
+    if (/Android/i.test(navigator.userAgent) && !window.MDistroNativeSpotify &&
+        new URLSearchParams(window.location.search).get("native_app_attempted") !== "1") {
+      const fallback = new URL(window.location.href);
+      fallback.searchParams.set("native_app_attempted", "1");
+      const pathAndQuery = window.location.pathname + window.location.search;
+      const intentUrl = "intent://" + window.location.host + pathAndQuery +
+        "#Intent;scheme=https;package=com.malpinoh.mdistrolink;S.browser_fallback_url=" +
+        encodeURIComponent(fallback.toString()) + ";end";
+      window.location.href = intentUrl;
+      return;
+    }
     setSubmitting(true);
     clearFailure();
     try {
@@ -350,7 +364,8 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
       }
       trackEvent("spotify_presave_started", { pre_save_id: preSave.id });
 
-      const redirectUri = getPresaveRedirectUri();
+      const nativeBridge = window.MDistroNativeSpotify;
+      const redirectUri = nativeBridge ? NATIVE_SPOTIFY_REDIRECT_URI : getPresaveRedirectUri();
       const authorizeUrl = await buildSpotifyAuthorizeUrl({
         preSaveId: preSave.id,
         fanId,
@@ -378,11 +393,19 @@ function PreSaveContent({ artistParam, slugParam }: { artistParam?: string; slug
         `presave_fan_${preSave.id}`,
         JSON.stringify({ fanId, name: fanName.trim(), email: fanEmail.trim().toLowerCase() }),
       );
-      // Navigate directly on the first pre-save tap. Spotify's HTTPS
-      // authorization URL is the supported web handoff: mobile browsers may
-      // open Spotify when the app can handle the link, and otherwise keep the
-      // authorization flow in the browser. Keep the same tab so the
-      // sessionStorage-backed OAuth state survives the callback.
+      if (nativeBridge) {
+        // The Android companion uses Spotify auth-lib and returns the same
+        // session-bound state to the existing callback route.
+        const params = new URL(authorizeUrl).searchParams;
+        const clientId = params.get("client_id");
+        const scopes = params.get("scope");
+        const state = params.get("state");
+        if (!clientId || !scopes || !state) throw new Error("Could not prepare native Spotify authorization.");
+        nativeBridge.authorizeSpotify(clientId, redirectUri, scopes, state);
+        return;
+      }
+
+      // Keep the same tab for browser OAuth so sessionStorage survives.
       window.location.assign(authorizeUrl);
     } catch (err) {
       console.error(err);
