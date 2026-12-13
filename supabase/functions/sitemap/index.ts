@@ -5,7 +5,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// mdistro.online is the canonical public domain.\n// md.malpinohdistro.com.ng remains active and is redirected to this domain by Vercel,\n// so existing campaign links continue to work.\nconst SITE_URL = "https://md.malpinohdistro.com.ng";
+// md.malpinohdistro.com.ng is the canonical public domain.
+const SITE_URL = "https://md.malpinohdistro.com.ng";
 
 Deno.serve(async (req: Request) => {
   // Handle CORS preflight
