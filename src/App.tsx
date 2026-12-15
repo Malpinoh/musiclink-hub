@@ -15,6 +15,9 @@ import OfflineBanner from "./components/OfflineBanner";
 import AdminRoute from "@/components/admin/AdminRoute";
 import GlobalErrorNotice, { RouteErrorBoundary } from "@/components/GlobalErrorNotice";
 import { TikTokBusinessPixel } from "@/components/RetargetingPixels";
+import CookieConsentBanner from "@/components/CookieConsentBanner";
+import LegalPages from "./pages/LegalPages";
+import { useConsent } from "@/lib/consent";
 
 // Lazy-loaded routes for code splitting
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -56,6 +59,11 @@ const queryClient = new QueryClient({
   },
 });
 
+function ConsentAwareAnalytics() {
+  const consent = useConsent();
+  return consent?.analytics ? <Analytics /> : null;
+}
+
 const RouteFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-background">
     <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -81,12 +89,18 @@ const App = () => {
           <Sonner />
           <BrowserRouter>
             <TikTokBusinessPixel />
+            <CookieConsentBanner />
             <OfflineBanner />
             <GlobalErrorNotice />
             <RouteErrorBoundary>
               <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
+                <Route path="/privacy" element={<LegalPages />} />
+                <Route path="/terms" element={<LegalPages />} />
+                <Route path="/cookies" element={<LegalPages />} />
+                <Route path="/about" element={<LegalPages />} />
+                <Route path="/contact" element={<LegalPages />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/activity" element={<Activity />} />
                 <Route path="/create" element={<CreateFanlink />} />
@@ -125,7 +139,7 @@ const App = () => {
               </Suspense>
             </RouteErrorBoundary>
           </BrowserRouter>
-          <Analytics />
+          <ConsentAwareAnalytics />
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { hasConsent, useConsent } from "@/lib/consent";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -87,11 +88,13 @@ export function loadTikTokPixel(pixelId: string) {
 /** Loads MDistro's business pixel on every route, including public fan links. */
 export function TikTokBusinessPixel() {
   const { pathname, search } = useLocation();
+  const consent = useConsent();
 
   useEffect(() => {
+    if (!consent?.marketing) return;
     const pixel = loadTikTokPixel(MDISTRO_TIKTOK_PIXEL_ID);
     pixel?.page();
-  }, [pathname, search]);
+  }, [pathname, search, consent?.marketing]);
 
   return null;
 }
@@ -99,9 +102,10 @@ export function TikTokBusinessPixel() {
 /** Loads Meta / TikTok / Google tags configured by an individual artist. */
 export function RetargetingPixels({ metaPixelId, tiktokPixelId, googleAnalyticsId }: PixelIds) {
   const { pathname, search } = useLocation();
+  const consent = useConsent();
 
   useEffect(() => {
-    if (metaPixelId && SAFE.test(metaPixelId) && !window.fbq) {
+    if (consent?.marketing && metaPixelId && SAFE.test(metaPixelId) && !window.fbq) {
       const n: any = function (...args: any[]) {
         n.callMethod ? n.callMethod(...args) : n.queue.push(args);
       };
@@ -116,24 +120,25 @@ export function RetargetingPixels({ metaPixelId, tiktokPixelId, googleAnalyticsI
       window.fbq("track", "PageView");
     }
 
-    if (tiktokPixelId && SAFE.test(tiktokPixelId)) {
+    if (consent?.marketing && tiktokPixelId && SAFE.test(tiktokPixelId)) {
       loadTikTokPixel(tiktokPixelId)?.page();
     }
 
-    if (googleAnalyticsId && SAFE.test(googleAnalyticsId) && !window.gtag) {
+    if (consent?.analytics && googleAnalyticsId && SAFE.test(googleAnalyticsId) && !window.gtag) {
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer!.push(arguments); };
       addScript("px-ga", `https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`);
       window.gtag("js", new Date());
       window.gtag("config", googleAnalyticsId);
     }
-  }, [metaPixelId, tiktokPixelId, googleAnalyticsId, pathname, search]);
+  }, [metaPixelId, tiktokPixelId, googleAnalyticsId, pathname, search, consent?.marketing, consent?.analytics]);
 
   return null;
 }
 
 /** Send a TikTok standard event to the business pixel and all loaded artist pixels. */
 export function trackTikTokEvent(event: string, data: Record<string, unknown> = {}) {
+  if (!hasConsent("marketing")) return;
   try {
     for (const pixelId of window.__mdistroTikTokPixelIds || []) {
       window.ttq?.instance?.(pixelId)?.track?.(event, data, data.event_id ? { event_id: data.event_id } : undefined);
@@ -145,6 +150,7 @@ export function trackTikTokEvent(event: string, data: Record<string, unknown> = 
 
 /** Fire a conversion on loaded Meta / TikTok / Google pixels (e.g. platform click). */
 export function trackPixelConversion(event: "Lead" | "Subscribe", data: Record<string, unknown> = {}) {
+  if (!hasConsent("marketing") && !hasConsent("analytics")) return;
   try {
     window.fbq?.("track", event, data);
     trackTikTokEvent(event === "Lead" ? "ClickButton" : "Subscribe", data);
@@ -158,7 +164,8 @@ export function trackPixelConversion(event: "Lead" | "Subscribe", data: Record<s
 export function trackTikTokFanlinkEvent(
   event: "ViewContent" | "ClickButton",
   data: { content_id?: string; content_name?: string; description?: string; platform?: string } = {},
-) {
+ ) {
+  if (!hasConsent("marketing")) return;
   const event_id = `${event}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   trackTikTokEvent(event, { ...data, event_id });
   try {
