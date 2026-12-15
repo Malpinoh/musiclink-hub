@@ -10,17 +10,19 @@ export type ConsentChoice = {
 const KEY = "mdistro_cookie_consent_v1";
 const EVENT = "mdistro:consent-change";
 
-export function getConsent(): ConsentChoice | null {
+function getConsentRaw(): string | null {
   if (typeof window === "undefined") return null;
+  try { return localStorage.getItem(KEY); } catch { return null; }
+}
+
+export function getConsent(): ConsentChoice | null {
+  const raw = getConsentRaw();
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ConsentChoice>;
     if (parsed.necessary !== true || typeof parsed.analytics !== "boolean" || typeof parsed.marketing !== "boolean") return null;
     return parsed as ConsentChoice;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function saveConsent(choice: Pick<ConsentChoice, "analytics" | "marketing">) {
@@ -45,7 +47,13 @@ function subscribe(callback: () => void) {
 }
 
 export function useConsent() {
-  return useSyncExternalStore(subscribe, getConsent, () => null);
+  const raw = useSyncExternalStore(subscribe, getConsentRaw, () => null);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ConsentChoice>;
+    if (parsed.necessary !== true || typeof parsed.analytics !== "boolean" || typeof parsed.marketing !== "boolean") return null;
+    return parsed as ConsentChoice;
+  } catch { return null; }
 }
 
 export function hasConsent(category: "analytics" | "marketing") {
