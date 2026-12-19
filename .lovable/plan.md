@@ -2,7 +2,7 @@
 
 ## Scope and verified findings
 
-Use only this project's configured Lovable Cloud backend. Preserve React/Vite, `https://md.malpinohdistro.com.ng`, the existing Vercel deployment configuration, public routes, and Standard fanlink design. Do not modify separate backend accounts, native apps, or pre-save authorization.
+Use only this project’s Lovable Cloud. Preserve React/Vite, `https://md.malpinohdistro.com.ng`, Vercel configuration, routes and Standard design. No separate backends/native/pre-save changes.
 
 Verified: create/edit/public fanlink pages and owner-scoped access already exist; fanlinks have no redirect settings. The journal and live history each contain five migrations. `track-geo` writes attribution to `public.tiktok_attributions`, which does not exist here; clicks lack a general attribution field. Address this gap without using another backend.
 
@@ -44,7 +44,7 @@ Apply one idempotent additive migration through `lov_database.migration` in this
 
 Validate HTTPS, platform hosts/content paths, no credentials/private hosts/unsafe schemes/MDistro self or alias targets. Spotify track fanlinks require `open.spotify.com/track/{id}`, never album/search content. Do not rewrite unrelated platform rows.
 
-Keep RLS intact; no widened permissions, new configuration table, credentials, or external account. Migration tooling generates its file and refreshes types. Re-query columns/defaults, validation behavior, and migration history after application.
+Keep RLS intact; no new credentials/account/table. Verify columns, defaults, validation and migration history after application.
 
 ### Exact files
 
@@ -68,7 +68,7 @@ Tooling creates the next `drizzle/migrations` file and generated types. Maintain
 
 ### Attribution and analytics
 
-Capture attribution before navigating. Preserve the five requested UTM fields plus `fbclid`, `ttclid`, `gclid`, `msclkid`, and existing campaign/ad-group/ad identifier aliases, with explicit length bounds. Record the validated rule key internally. Forward only approved attribution keys—not arbitrary query values, credentials, personal data, or routing selectors.
+Before navigation capture bounded `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `fbclid`, `ttclid`, `gclid`, `msclkid` and existing ad/campaign aliases. Store rule key internally; forward approved attribution only, never personal data, secrets or routing selectors.
 
 Keep destination path/query/fragment and track ID; incoming attribution overrides attribution keys only. Preserve consent gates for advertising identifiers/provider calls; refusal never blocks navigation/basic activity.
 
@@ -93,7 +93,7 @@ Verified live individual published fanlink:
 - Active Spotify platform-link ID: `631986e6-0651-4927-83bc-ea08173f1908`
 - Exact saved URL: `https://open.spotify.com/track/2L84KOqCyVp4RljQnMH4CW`
 
-After approval/implementation, re-read these exact records. If still valid, configure only this fanlink for Smart Redirect to that existing link ID with a 1-second delay, using the same stored settings its owner can manage on the website. This is a targeted row update, not hardcoded routing or migration seed.
+After approval, recheck these records and set only Mapami to Smart Redirect, this link ID, 1-second delay. Use owner-manageable stored settings, not hardcoded routing or migration seed.
 
 Do not substitute the separate “Healer + Mapami” release's album URL (UPC `759169250008`). Healer ISRC `QZW9K2614670` and Mapami ISRC are metadata, not URLs. If Mapami's track URL disappears/becomes invalid, leave Standard and report the missing URL for the owner to add.
 
