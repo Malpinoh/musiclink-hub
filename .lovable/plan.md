@@ -4,19 +4,13 @@
 
 Use only this project's configured Lovable Cloud backend. Preserve React/Vite, `https://md.malpinohdistro.com.ng`, the existing Vercel deployment configuration, public routes, and Standard fanlink design. Do not modify separate backend accounts, native apps, or pre-save authorization.
 
-Inspection of source and live data confirmed:
-- `CreateFanlink.tsx` creates the fanlink before its platform links; its wizard ends with Publish.
-- `EditFanlink.tsx` loads the signed-in owner's fanlink and supports platform URL edits, deactivation, addition, and deletion.
-- `FanlinkPage.tsx` serves artist/song, ID, release, and track routes; records page views; and sends platform clicks with keepalive before navigation. Android Spotify URI handoff with an HTTPS fallback already exists.
-- Live fanlinks have no redirect settings. Existing policies scope fanlink and platform-link management to their owner and expose published fanlinks publicly.
-- The migration journal has five entries; live migration history has five applied rows.
-- `track-geo` attempts attribution writes to `public.tiktok_attributions`, which does not exist in this project's live database. Core clicks have no general attribution field. Address this gap as part of preserving redirect attribution.
+Verified: create/edit/public fanlink pages and owner-scoped access already exist; fanlinks have no redirect settings. The journal and live history each contain five migrations. `track-geo` writes attribution to `public.tiktok_attributions`, which does not exist here; clicks lack a general attribution field. Address this gap without using another backend.
 
 ## Product behavior
 
 **Standard:** default for all existing/new fanlinks; current platform-choice page and design remain unchanged. No automatic navigation.
 
-**Smart Redirect:** send all visitors to one owner-selected active platform link belonging to this fanlink. Offer Immediate or 1–5 seconds, defaulting to 1 second when enabling. Immediate means no intentional countdown once destination validation and tracking dispatch are ready—not bypassing essential setup or waiting indefinitely for advertising scripts.
+**Smart Redirect:** send all visitors to one owner-selected active platform link belonging to this fanlink. Offer Immediate or 1–5 seconds, defaulting to 1 second when enabling. Immediate still validates and dispatches tracking; it never waits indefinitely for advertising scripts.
 
 **Campaign Override:** plain fanlink remains Standard. Owners create named rules with a unique safe key, an active destination, delay, and optional exact `utm_campaign` match. Generate a shareable link such as:
 
@@ -24,7 +18,7 @@ Inspection of source and live data confirmed:
 https://md.malpinohdistro.com.ng/ade-s-kay/mapami?md_campaign=spotify-promo&utm_source=tiktok&utm_medium=paid_social&utm_campaign=mapami-launch
 ```
 
-A configured `md_campaign` key takes precedence. Without it, a unique configured exact UTM match can activate a rule. Unknown, disabled, duplicated, malformed, or ambiguous selectors fall back to Standard. An explicitly invalid key must not activate a different UTM rule. Never accept a destination from `url`, `redirect`, `next`, or any other query value. These rules are fanlink settings, not new marketing/pre-save campaign records.
+A configured `md_campaign` key takes precedence. Without it, a unique configured exact UTM match can activate a rule. Unknown, disabled, duplicated, malformed, or ambiguous selectors fall back to Standard. An explicitly invalid key must not activate a different UTM rule. Never accept a destination from `url`, `redirect`, `next`, or any other query value. Rules are settings, not new campaign records.
 
 ## Owner-facing website controls
 
@@ -48,30 +42,29 @@ Apply one idempotent additive migration through `lov_database.migration` in this
 4. Validation triggers for config shape, modes, unique safe rule keys/UTM matches, length/count limits, delay, contact conflicts, and exact destination membership/activity/URL validity. Use triggers for cross-row validation, not CHECK constraints.
 5. Destination maintenance triggers safely disable affected settings/rules on deletion, deactivation, or invalid URL changes. Do not block ordinary platform maintenance. Runtime validation also handles stale data/races.
 
-Selected destinations must use HTTPS, without credentials, private/local hosts, unsafe schemes, or MDistro self/alias targets. Enforce platform host/path rules. A Spotify destination on a track fanlink must be `open.spotify.com/track/{id}`, not album/search content. Apply direct-content validation where applicable to other selected platforms. Do not rewrite unrelated invalid platform rows.
+Validate HTTPS, platform hosts/content paths, no credentials/private hosts/unsafe schemes/MDistro self or alias targets. Spotify track fanlinks require `open.spotify.com/track/{id}`, never album/search content. Do not rewrite unrelated platform rows.
 
 Keep RLS intact; no widened permissions, new configuration table, credentials, or external account. Migration tooling generates its file and refreshes types. Re-query columns/defaults, validation behavior, and migration history after application.
 
 ### Exact files
 
-| File | Planned change |
-| --- | --- |
-| `src/pages/CreateFanlink.tsx` | Shared controls; create Standard first, obtain inserted platform-link IDs, then save confirmed config. A config failure leaves a safe Standard fanlink and explicit error. |
-| `src/pages/EditFanlink.tsx` | Load/save config; validate draft platform changes; save platform changes before final config; reload/invalidate saved data; confirmations, disable/reset and owner preview. |
-| `src/components/FanlinkRedirectSettings.tsx` (new) | Reusable mode, destination, delay, rule and confirmation controls. |
-| `src/lib/fanlinkRedirect.ts` (new) | Typed config parsing, destination validation, deterministic matching, safe query forwarding. |
-| `src/hooks/useFanlinkRedirect.ts` (new) | Single navigation lifecycle, countdown/cancel, tracking dispatch, cleanup and transient session loop guard. |
-| `src/components/FanlinkRedirectFallback.tsx` (new) | Accessible status, destination, manual continue, and stay/choose-platform control. |
-| `src/pages/FanlinkPage.tsx` | Resolve valid config/active links early; share tracking/navigation across manual and automatic paths; preserve Standard and every public route variant. |
-| `src/lib/platformNavigation.ts` (new) | Extract existing manual Spotify handoff/fallback; automatic redirects use HTTPS because custom schemes can require a tap. |
-| `src/lib/fanlinkTracking.ts` (new) | Stable event IDs, bounded dispatch, attribution, keepalive, HTTP-error handling, idempotent fallback. |
-| `supabase/functions/track-geo/index.ts` | Validate fanlink tracking and published destinations; store attribution on clicks instead of the missing table; handle duplicate event IDs; preserve unrelated pre-save handling. |
-| `src/pages/FanlinkAnalytics.tsx` | Distinguish automatic redirects from genuine platform taps without changing historical results. |
-| `tests/fanlinkRedirect.test.ts` (new) | Matching, safety, forwarding, reset, invalidated destinations. |
-| `tests/fanlinkTracking.test.ts` (new) | Attribution, deduplication, failures, automatic/manual semantics. |
-| `supabase/functions/track-geo/handler.test.ts` (new) | Isolated validation/persistence tests using injectable data access, never production writes. |
+Existing files to update:
+- `src/pages/CreateFanlink.tsx`: Publish-step controls; create Standard first, obtain platform-link IDs, then save confirmed config; safe partial-failure message.
+- `src/pages/EditFanlink.tsx`: controls, confirmation, test/reset; save platform changes before config; reload/invalidate saved data.
+- `src/pages/FanlinkPage.tsx`: early redirect resolution and shared tracking/navigation for all current public routes; Standard unchanged.
+- `supabase/functions/track-geo/index.ts`: validated fanlink attribution, published destination validation, event deduplication; preserve unrelated pre-save handling.
+- `src/pages/FanlinkAnalytics.tsx`: distinguish automatic redirects from genuine taps; historical results unchanged.
 
-The migration tool selects the actual next `drizzle/migrations` file; generated types remain tool-managed. Maintain `roadmap.md` during implementation and record the shared architecture decision in `AGENTS.md`.
+New reusable files:
+- `src/components/FanlinkRedirectSettings.tsx`: shared owner controls.
+- `src/components/FanlinkRedirectFallback.tsx`: accessible status, continue/cancel.
+- `src/lib/fanlinkRedirect.ts`: parsing, validation, matching, forwarding.
+- `src/hooks/useFanlinkRedirect.ts`: countdown, cleanup, loop guard.
+- `src/lib/platformNavigation.ts`: extract existing safe manual Spotify handoff; automatic navigation uses HTTPS.
+- `src/lib/fanlinkTracking.ts`: bounded keepalive dispatch, attribution and stable IDs.
+- `tests/fanlinkRedirect.test.ts`, `tests/fanlinkTracking.test.ts`, `supabase/functions/track-geo/handler.test.ts`: focused tests; injectable data access, no production test writes.
+
+Tooling creates the next `drizzle/migrations` file and generated types. Maintain `roadmap.md` and record architecture in `AGENTS.md`.
 
 ### Attribution and analytics
 
@@ -106,12 +99,11 @@ Do not substitute the separate “Healer + Mapami” release's album URL (UPC `7
 
 ## Implementation and acceptance
 
-1. Reconfirm live schema/Mapami; apply and verify additive migration.
-2. Implement/test validation, matching, attribution and tracking persistence.
-3. Add create/edit controls, confirmations, preview/test and reset.
-4. Integrate public lifecycle/manual navigation and automatic analytics labeling.
-5. Browser-test desktop/phone layouts: Standard unchanged; immediate/delayed; rule matches/nonmatches; cancel/fallback; invalid/removed destination; back navigation; denied consent; tracking failure; owner/non-owner access; save failures; all route variants. Intercept external navigation/tracking in automated tests to avoid real ad conversions.
-6. Run focused tests, supported typecheck/build checks and diff review; check crawler metadata separately. Report actual results and unverified real-device/provider behavior.
-7. Deploy changed `track-geo` only to this project's Lovable Cloud after checks. Release website through current Vercel workflow without changing hosting. Activate Mapami only after the compatible website is live, then verify saved settings and behavior. Do not claim a Vercel deployment or physical Spotify-app test not performed.
+1. Reconfirm schema/Mapami; apply and verify migration.
+2. Implement shared validation, matching and attribution with isolated tests.
+3. Add owner controls and public navigation/analytics.
+4. Browser-test desktop/phone: Standard unchanged; immediate/delayed; campaign match/nonmatch; fallback/cancel; invalid/deleted link; back navigation; consent refusal; tracking/save failure; owner/non-owner access; every public fanlink route. Intercept external sends/navigation to avoid real ad conversions.
+5. Run focused tests, supported typecheck/build checks and diff review; verify crawler previews. Report actual results and unverified physical-device/provider behavior.
+6. Deploy changed `track-geo` only to this project's Lovable Cloud after checks. Release the website through its current Vercel workflow. Activate Mapami only after the compatible website is live, then verify its settings/behavior. Do not claim deployment or Spotify-app testing not performed.
 
-No app-code edits, schema/data changes, deployments, or Mapami activation occur while awaiting approval.
+No app-code edits, schema/data changes, deployments, or activation occur while awaiting approval.
