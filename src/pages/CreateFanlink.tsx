@@ -178,6 +178,9 @@ const CreateFanlink = () => {
         .from("fanlinks")
         .insert({
           user_id: user?.id,
+          // Every new fanlink starts in Standard mode, with Smart Redirect
+          // available immediately in the creation and edit settings.
+          redirect_config: standardConfig(),
           title: metadata.title,
           artist: metadata.artist,
           artwork_url: metadata.artwork?.large || metadata.artwork?.medium || null,
