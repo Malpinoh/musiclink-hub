@@ -4,7 +4,7 @@
 
 Use only this project’s Lovable Cloud. Preserve React/Vite, `https://md.malpinohdistro.com.ng`, Vercel configuration, routes and Standard design. No separate backends/native/pre-save changes.
 
-Verified: create/edit/public fanlink pages and owner-scoped access already exist; fanlinks have no redirect settings. The journal and live history each contain five migrations. `track-geo` writes attribution to `public.tiktok_attributions`, which does not exist here; clicks lack a general attribution field. Address this gap without using another backend.
+Verified: owner-scoped create/edit and public fanlinks exist; redirect settings do not. Five journal/history entries exist. `track-geo` writes attribution to `public.tiktok_attributions`, which does not exist here; clicks lack a general attribution field. Address this gap without using another backend.
 
 ## Product behavior
 
@@ -64,7 +64,7 @@ New reusable files:
 - `src/lib/fanlinkTracking.ts`: bounded keepalive dispatch, attribution and stable IDs.
 - `tests/fanlinkRedirect.test.ts`, `tests/fanlinkTracking.test.ts`, `supabase/functions/track-geo/handler.test.ts`: focused tests; injectable data access, no production test writes.
 
-Tooling creates the next `drizzle/migrations` file and generated types. Maintain `roadmap.md` and record architecture in `AGENTS.md`.
+Tooling creates migrations/types. Maintain `roadmap.md` and `AGENTS.md`.
 
 ### Attribution and analytics
 
