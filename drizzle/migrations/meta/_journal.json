@@ -36,6 +36,20 @@
       "when": 1797088346364,
       "tag": "0004_spotify_retry_backoff",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797661936006,
+      "tag": "0005_fanlink_redirect_configuration_and_attribution",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797662180939,
+      "tag": "0006_strict_redirect_config_types",
+      "breakpoints": true
     }
   ]
 }

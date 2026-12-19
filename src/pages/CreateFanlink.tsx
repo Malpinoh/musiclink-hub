@@ -1,3 +1,5 @@
+import FanlinkRedirectSettings from "@/components/FanlinkRedirectSettings";
+import { standardConfig, parseRedirectConfig, configError, redirectConfirmation, RedirectConfig } from "@/lib/fanlinkRedirect";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -87,6 +89,8 @@ const CreateFanlink = () => {
   const { user, loading: authLoading } = useAuth();
 
   const [step, setStep] = useState(0);
+  const [redirectConfig, setRedirectConfig] = useState<RedirectConfig>(standardConfig);
+  const [confirmedRedirect, setConfirmedRedirect] = useState("");
   const [inputValue, setInputValue] = useState("");
   const [detectedType, setDetectedType] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -163,6 +167,9 @@ const CreateFanlink = () => {
       toast.error("Fill in track title and artist");
       return;
     }
+    const draftLinks = Object.entries(platformUrls).map(([name,url]) => ({id:name, platform_name:name, platform_url:url,is_active:true}));
+    const redirectError = configError(redirectConfig,draftLinks,contentType);
+    if (redirectError || (redirectConfig.mode!=="standard" && confirmedRedirect!==redirectConfirmation(redirectConfig,draftLinks))) { toast.error(redirectError || "Confirm destination settings before publishing."); return; }
     setIsCreating(true);
     try {
       const artistSlug = slugify(metadata.artist);
@@ -197,8 +204,14 @@ const CreateFanlink = () => {
           display_order: i,
         }));
       if (links.length) {
-        const { error: pErr } = await supabase.from("platform_links").insert(links);
+        const { data: savedLinks, error: pErr } = await supabase.from("platform_links").insert(links).select("id, platform_name");
         if (pErr) throw pErr;
+        if (redirectConfig.mode !== "standard") {
+          const actualId = (name?: string) => savedLinks?.find(l => l.platform_name === name)?.id;
+          const storedConfig = {...redirectConfig, target_link_id:actualId(redirectConfig.target_link_id), rules:redirectConfig.rules.map(r => ({...r,target_link_id:actualId(r.target_link_id)||r.target_link_id}))};
+          const {error} = await supabase.from("fanlinks").update({redirect_config: storedConfig}).eq("id",fanlink.id);
+          if(error) { toast.error("Your fanlink was created in Standard mode, but destination settings could not be saved. Open Edit Fanlink to retry."); navigate(`/edit/fanlink/${fanlink.id}`); return; }
+        }
       }
       await supabase.from("link_themes").insert({ link_id: fanlink.id });
 
@@ -495,6 +508,7 @@ const CreateFanlink = () => {
 
       {step === 3 && metadata && (
         <div className="space-y-5">
+          <FanlinkRedirectSettings value={redirectConfig} onChange={setRedirectConfig} onConfirm={c=>setConfirmedRedirect(redirectConfirmation(c,Object.entries(platformUrls).map(([name,url])=>({id:name,platform_name:name,platform_url:url,is_active:true}))))} links={Object.entries(platformUrls).map(([name,url])=>({id:name,platform_name:name,platform_url:url,is_active:true}))} contentType={contentType} url={`https://md.malpinohdistro.com.ng/${slugify(metadata.artist)}/${slugify(metadata.title)}`} />
           <div className="rounded-2xl border border-border/50 bg-card/60 backdrop-blur-xl p-6 shadow-[var(--shadow-md)]">
             <h2 className="font-display text-lg font-semibold mb-2">Ready to publish</h2>
             <p className="text-sm text-muted-foreground mb-5">

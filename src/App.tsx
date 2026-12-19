@@ -72,6 +72,8 @@ const RouteFallback = () => (
 
 const App = () => {
   const [isLoading, setIsLoading] = useState(true);
+  const [publicRedirectReady,setPublicRedirectReady] = useState(false);
+  useEffect(()=>{const ready=()=>setPublicRedirectReady(true);window.addEventListener("mdistro:public-redirect-ready",ready);return ()=>window.removeEventListener("mdistro:public-redirect-ready",ready);},[]);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsLoading(false), 1500);
@@ -82,9 +84,9 @@ const App = () => {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <TooltipProvider>
-          <AnimatePresence mode="wait">
+          {!publicRedirectReady && <AnimatePresence mode="wait">
             {isLoading && <LoadingScreen key="loading" />}
-          </AnimatePresence>
+          </AnimatePresence>}
           <Toaster />
           <Sonner />
           <BrowserRouter>

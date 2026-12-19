@@ -570,6 +570,7 @@ export type Database = {
       }
       clicks: {
         Row: {
+          attribution: Json | null
           city: string | null
           clicked_at: string
           content_type: string
@@ -579,10 +580,12 @@ export type Database = {
           id: string
           ip_address: string | null
           platform_name: string | null
+          tracking_event_id: string | null
           user_agent: string | null
         }
         ComputedFields: never
         Insert: {
+          attribution?: Json | null
           city?: string | null
           clicked_at?: string
           content_type?: string
@@ -592,9 +595,11 @@ export type Database = {
           id?: string
           ip_address?: string | null
           platform_name?: string | null
+          tracking_event_id?: string | null
           user_agent?: string | null
         }
         Update: {
+          attribution?: Json | null
           city?: string | null
           clicked_at?: string
           content_type?: string
@@ -604,6 +609,7 @@ export type Database = {
           id?: string
           ip_address?: string | null
           platform_name?: string | null
+          tracking_event_id?: string | null
           user_agent?: string | null
         }
         Relationships: [
@@ -678,6 +684,7 @@ export type Database = {
           isrc: string | null
           lyrics: string | null
           meta_pixel_id: string | null
+          redirect_config: NonNullable<Json>
           release_date: string | null
           release_type: string | null
           require_contact: boolean | null
@@ -707,6 +714,7 @@ export type Database = {
           isrc?: string | null
           lyrics?: string | null
           meta_pixel_id?: string | null
+          redirect_config?: NonNullable<Json>
           release_date?: string | null
           release_type?: string | null
           require_contact?: boolean | null
@@ -735,6 +743,7 @@ export type Database = {
           isrc?: string | null
           lyrics?: string | null
           meta_pixel_id?: string | null
+          redirect_config?: NonNullable<Json>
           release_date?: string | null
           release_type?: string | null
           require_contact?: boolean | null
@@ -2407,6 +2416,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      valid_fanlink_destination: {
+        Args: { _content_type: string; _platform: string; _url: string }
+        Returns: boolean
       }
       withdraw_monetization_application: {
         Args: {

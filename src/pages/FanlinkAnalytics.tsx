@@ -90,6 +90,7 @@ const FanlinkAnalytics = () => {
   const [totalClicks, setTotalClicks] = useState(0);
   const [pageViews, setPageViews] = useState(0);
   const [streamingClicks, setStreamingClicks] = useState(0);
+  const [automaticRedirects,setAutomaticRedirects] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(true);
   const isMobile = useIsMobile();
@@ -100,7 +101,7 @@ const FanlinkAnalytics = () => {
     }
   }, [user, authLoading, navigate]);
 
-  const processClicks = useCallback((clicks: { platform_name: string | null; clicked_at: string; country: string | null; city: string | null }[]) => {
+  const processClicks = useCallback((clicks: { platform_name: string | null; clicked_at: string; country: string | null; city: string | null; attribution?: unknown }[]) => {
     const platformMap: Record<string, number> = {};
     const dailyMap: Record<string, number> = {};
     const dailyViewMap: Record<string, number> = {};
@@ -108,6 +109,7 @@ const FanlinkAnalytics = () => {
     const cityMap: Record<string, number> = {};
     let views = 0;
     let streaming = 0;
+    let automatic = 0;
 
     clicks.forEach((click) => {
       const date = new Date(click.clicked_at).toLocaleDateString("en-US", {
@@ -115,7 +117,8 @@ const FanlinkAnalytics = () => {
         day: "numeric",
       });
 
-      if (click.platform_name) {
+      if (click.platform_name && (click.attribution as {navigation_kind?:string})?.navigation_kind === "auto_redirect") { automatic += 1;
+      } else if (click.platform_name) {
         // A real streaming-platform click on the fan link page
         streaming += 1;
         const platform = formatPlatformName(click.platform_name);
@@ -167,6 +170,7 @@ const FanlinkAnalytics = () => {
     setTotalClicks(clicks.length);
     setPageViews(views);
     setStreamingClicks(streaming);
+    setAutomaticRedirects(automatic);
   }, []);
 
 
@@ -188,8 +192,8 @@ const FanlinkAnalytics = () => {
       }
       setFanlink(fanlinkData);
 
-      const clicks = await fetchAllRows<{ platform_name: string | null; clicked_at: string; country: string | null; city: string | null }>(
-        () => supabase.from("clicks").select("platform_name, clicked_at, country, city").eq("fanlink_id", id!),
+      const clicks = await fetchAllRows<{ platform_name: string | null; clicked_at: string; country: string | null; city: string | null; attribution?: unknown }>(
+        () => supabase.from("clicks").select("platform_name, clicked_at, country, city, attribution").eq("fanlink_id", id!),
       );
       processClicks(clicks);
     } catch (error) {
@@ -305,6 +309,7 @@ const FanlinkAnalytics = () => {
             <div className="glass-card p-3 sm:p-6">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Platform Clicks</p>
               <p className="font-display text-xl sm:text-3xl font-bold">{streamingClicks.toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground">Automatic redirects: {automaticRedirects.toLocaleString()} (not fan taps)</p>
             </div>
             <div className="glass-card p-3 sm:p-6">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Streaming CTR</p>

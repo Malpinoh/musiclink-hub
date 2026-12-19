@@ -1,10 +1,16 @@
+import { useFanlinkRedirect } from "@/hooks/useFanlinkRedirect";
+import FanlinkRedirectFallback from "@/components/FanlinkRedirectFallback";
+import { trackFanlinkNavigation, trackFanlinkTapPixels } from "@/lib/fanlinkTracking";
+import { openPlatformLink as navigatePlatform } from "@/lib/platformNavigation";
+import { forwardAttribution } from "@/lib/fanlinkRedirect";
+import { hasConsent } from "@/lib/consent";
 import { getCurrentShareUrl } from "@/lib/shareUrl";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useLocation } from "react-router-dom";
 import { trackEvent } from "@/lib/analytics";
 import { motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { Share2, Copy, Check, ExternalLink, Loader2, Music2 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,6 +93,7 @@ interface Fanlink {
   collect_phone: boolean | null;
   require_contact: boolean | null;
   user_id: string;
+  redirect_config?: unknown;
   lyrics?: string | null;
   credits?: string | null;
   meta_pixel_id?: string | null;
@@ -107,50 +114,6 @@ interface PresaveDestination extends PlatformLink {
 }
 
 
-interface TikTokAttribution {
-  ttclid?: string;
-  campaignId?: string;
-  campaignName?: string;
-  adgroupId?: string;
-  adgroupName?: string;
-  adId?: string;
-  adName?: string;
-  source?: string;
-  medium?: string;
-  content?: string;
-  term?: string;
-}
-
-const TIKTOK_ATTRIBUTION_STORAGE_KEY = "mdistro_tiktok_attribution";
-
-function getTikTokAttribution(): TikTokAttribution {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const current: TikTokAttribution = {};
-    const read = (keys: string[]) => keys.map((key) => params.get(key)).find(Boolean) || undefined;
-    current.ttclid = read(["ttclid"]);
-    current.campaignId = read(["utm_campaign_id", "campaign_id"]);
-    current.campaignName = read(["utm_campaign", "campaign_name"]);
-    current.adgroupId = read(["utm_adgroup_id", "adgroup_id"]);
-    current.adgroupName = read(["utm_adgroup", "adgroup_name"]);
-    current.adId = read(["utm_ad_id", "ad_id"]);
-    current.adName = read(["utm_ad", "ad_name"]);
-    current.source = read(["utm_source"]);
-    current.medium = read(["utm_medium"]);
-    current.content = read(["utm_content"]);
-    current.term = read(["utm_term"]);
-
-    const hasCurrent = Object.values(current).some(Boolean);
-    if (hasCurrent) sessionStorage.setItem(TIKTOK_ATTRIBUTION_STORAGE_KEY, JSON.stringify(current));
-
-    const stored = sessionStorage.getItem(TIKTOK_ATTRIBUTION_STORAGE_KEY);
-    if (!stored) return current;
-    return { ...JSON.parse(stored), ...current };
-  } catch {
-    return {};
-  }
-}
-
 interface LinkThemeData {
   background_color: string;
   button_color: string;
@@ -169,6 +132,11 @@ const FanlinkPage = () => {
   const [loading, setLoading] = useState(true);
   const [fanlink, setFanlink] = useState<Fanlink | null>(null);
   const [platformLinks, setPlatformLinks] = useState<PlatformLink[]>([]);
+  const [redirectReady,setRedirectReady] = useState(false);
+  const pageView = useRef<Promise<unknown>|null>(null);
+  const fetchVersion=useRef(0);
+  const location = useLocation();
+  const redirect = useFanlinkRedirect(fanlink,platformLinks,redirectReady,pageView,location.search);
   const [presaveLinks, setPresaveLinks] = useState<PresaveDestination[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [theme, setTheme] = useState<LinkThemeData | null>(null);
@@ -179,7 +147,7 @@ const FanlinkPage = () => {
   const [contactSubmitted, setContactSubmitted] = useState(false);
 
   const currentUrl = getCurrentShareUrl();
-  const tiktokAttribution = getTikTokAttribution();
+
   
   // Generate shareable URL that works with social media crawlers
   const shareableUrl = artist && song 
@@ -187,6 +155,7 @@ const FanlinkPage = () => {
     : currentUrl;
 
   useEffect(() => {
+    setRedirectReady(false);setFanlink(null);setPlatformLinks([]);setLoading(true);pageView.current=null;
     fetchFanlink();
   }, [artist, song, id, key]);
 
@@ -201,6 +170,7 @@ const FanlinkPage = () => {
   }, [fanlink?.id]);
 
   const fetchFanlink = async () => {
+    const version=++fetchVersion.current;
     try {
       let query = supabase.from("fanlinks").select("*");
       
@@ -215,6 +185,7 @@ const FanlinkPage = () => {
 
       const { data: fanlinkData, error: fanlinkError } = await query.maybeSingle();
 
+      if(version!==fetchVersion.current) return;
       if (fanlinkError) throw fanlinkError;
       
       if (!fanlinkData) {
@@ -238,9 +209,13 @@ const FanlinkPage = () => {
         .eq("is_active", true)
         .order("display_order");
 
+      if(version!==fetchVersion.current) return;
       if (linksError) throw linksError;
       // Keep released listening destinations separate from pre-release campaign actions.
       setPlatformLinks(linksData || []);
+      pageView.current=trackFanlinkNavigation(fanlinkData,null);
+      void trackEvent(fanlinkData.content_type === "release" ? "release_page_view" : "track_page_view",{fanlink_id:fanlinkData.id,title:fanlinkData.title,artist:fanlinkData.artist});
+      setRedirectReady(true);
 
       // If this fanlink is the release-day destination for an active, unreleased
       // campaign, show that campaign's Pre-Save / Pre-Add destinations as well.
@@ -309,170 +284,22 @@ const FanlinkPage = () => {
         .limit(6)
         .then(({ data }) => setMoreFromArtist(data || []));
 
-      trackEvent(
-        fanlinkData.content_type === "release" ? "release_page_view" : "track_page_view",
-        { fanlink_id: fanlinkData.id, title: fanlinkData.title, artist: fanlinkData.artist }
-      );
-
-      // Log page view click with geo tracking via edge function
-      try {
-        await supabase.functions.invoke("track-geo", {
-          body: {
-            type: "click",
-            id: fanlinkData.id,
-            platform_name: null, // Page view, not platform click
-            content_type: fanlinkData.content_type || "track",
-            user_agent: navigator.userAgent,
-            device_type: /mobile/i.test(navigator.userAgent) ? "mobile" : "desktop",
-            tiktok_attribution: tiktokAttribution,
-          },
-        });
-      } catch (geoError) {
-        console.error("Geo tracking error:", geoError);
-        // Fallback to direct insert without geo
-        await supabase.from("clicks").insert({
-          fanlink_id: fanlinkData.id,
-          content_type: fanlinkData.content_type || "track",
-          user_agent: navigator.userAgent,
-          device_type: /mobile/i.test(navigator.userAgent) ? "mobile" : "desktop",
-        });
-      }
 
     } catch (error) {
       console.error("Error fetching fanlink:", error);
       setNotFound(true);
     } finally {
-      setLoading(false);
+      if(version===fetchVersion.current) setLoading(false);
     }
   };
 
-  // Hand off platform clicks to the native streaming app when the platform
-  // supports a web/app link on the device. HTTPS links are intentionally kept
-  // as the universal fallback because iOS/Android can route them to the
-  // installed app, while users without the app still reach the web player.
-  //
-  // Spotify is the one platform where we use its documented Android deeplink
-  // when possible. Spotify recommends its native `spotify:` URI on Android;
-  // iOS uses the HTTPS link so Universal Links can open Spotify without the
-  // extra confirmation associated with custom schemes.
-  const getPlatformAppUrl = (platformName: string, platformUrl: string): string | null => {
-    if (!platformUrl) return null;
-
-    try {
-      const url = new URL(platformUrl);
-      const isAndroid = /android/i.test(navigator.userAgent);
-
-      if (
-        isAndroid &&
-        platformName === "spotify" &&
-        url.hostname === "open.spotify.com"
-      ) {
-        const parts = url.pathname.split("/").filter(Boolean);
-        const resourceType = parts[0];
-        const resourceId = parts[1];
-
-        if (resourceType && resourceId) {
-          return `spotify:${resourceType}:${resourceId}`;
-        }
-      }
-    } catch {
-      // Invalid/non-HTTP URLs simply use the configured destination below.
-    }
-
-    return null;
+  const openPlatformLink = (platformName:string,platformUrl:string) => navigatePlatform(platformName,forwardAttribution(platformUrl,location.search,hasConsent("marketing")));
+  const handlePlatformClick = (platformName:string) => {
+    if(!fanlink) return;
+    void trackEvent("link_clicked",{type:"fanlink",content_type:fanlink.content_type||"track",platform:platformName,fanlink_id:fanlink.id});
+    void trackFanlinkNavigation(fanlink,platformName,"manual_click");
+    trackFanlinkTapPixels(fanlink,platformName);
   };
-
-  const openPlatformLink = (platformName: string, platformUrl: string) => {
-    const appUrl = getPlatformAppUrl(platformName, platformUrl);
-
-    if (!appUrl) {
-      window.location.assign(platformUrl);
-      return;
-    }
-
-    let fallbackTimer: number | undefined;
-    let appOpened = false;
-
-    const cleanup = () => {
-      if (fallbackTimer) window.clearTimeout(fallbackTimer);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("pagehide", handlePageHide);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        appOpened = true;
-        cleanup();
-      }
-    };
-
-    const handlePageHide = () => {
-      appOpened = true;
-      cleanup();
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("pagehide", handlePageHide);
-
-    // If the native app is not installed (or the browser blocks the custom
-    // scheme), return to the platform HTTPS URL after a short handoff window.
-    fallbackTimer = window.setTimeout(() => {
-      cleanup();
-      if (!appOpened) window.location.assign(platformUrl);
-    }, 1200);
-
-    try {
-      window.location.assign(appUrl);
-    } catch {
-      cleanup();
-      window.location.assign(platformUrl);
-    }
-  };
-
-  const handlePlatformClick = (platformName: string) => {
-    if (!fanlink) return;
-
-    trackEvent("link_clicked", {
-      type: "fanlink",
-      content_type: fanlink.content_type || "track",
-      platform: platformName,
-      fanlink_id: fanlink.id,
-    });
-
-    const payload = {
-      type: "click",
-      id: fanlink.id,
-      platform_name: platformName,
-      content_type: fanlink.content_type || "track",
-      user_agent: navigator.userAgent,
-      device_type: /mobile/i.test(navigator.userAgent) ? "mobile" : "desktop",
-      tiktok_attribution: tiktokAttribution,
-    };
-
-    // keepalive so the click still lands when the browser navigates away
-    // (in-app browsers often ignore target="_blank" and replace the page).
-    const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/track-geo`;
-    fetch(url, {
-      method: "POST",
-      keepalive: true,
-      headers: {
-        "Content-Type": "application/json",
-        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-      },
-      body: JSON.stringify(payload),
-    }).catch(async () => {
-      // Fallback: direct insert (loses geo data but keeps the click)
-      await supabase.from("clicks").insert({
-        fanlink_id: fanlink.id,
-        platform_name: platformName,
-        content_type: fanlink.content_type || "track",
-        user_agent: navigator.userAgent,
-        device_type: payload.device_type,
-      });
-    });
-  };
-
 
   const handleCopyLink = async () => {
     await navigator.clipboard.writeText(shareableUrl);
@@ -496,6 +323,8 @@ const FanlinkPage = () => {
       handleCopyLink();
     }
   };
+
+  if (redirect.resolved && fanlink) return <><RetargetingPixels metaPixelId={fanlink.meta_pixel_id} tiktokPixelId={fanlink.tiktok_pixel_id} googleAnalyticsId={fanlink.google_analytics_id}/><FanlinkRedirectFallback link={redirect.resolved.link} title={fanlink.title} attempted={redirect.attempted} onContinue={redirect.proceed} onCancel={redirect.cancel}/></>;
 
   if (loading) {
     return (
@@ -807,9 +636,6 @@ const FanlinkPage = () => {
                             onClick={(event) => {
                               event.preventDefault();
                               handlePlatformClick(link.platform_name);
-                              window.fbq?.("track", "Lead", { platform: link.platform_name, content_name: fanlink.title });
-                              window.gtag?.("event", "generate_lead", { platform: link.platform_name, content_name: fanlink.title });
-                              trackTikTokFanlinkEvent("ClickButton", { content_id: fanlink.id, content_name: fanlink.title, platform: link.platform_name });
                               openPlatformLink(link.platform_name, link.platform_url);
                             }}
                             className="mdistro-platform-link group relative flex min-h-12 items-center gap-3 rounded-full border border-black/5 bg-white px-4 py-2.5 text-black overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl"

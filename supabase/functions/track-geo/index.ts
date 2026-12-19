@@ -1,10 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+import { recordFanlinkClick } from "./handler.ts";
 
 interface GeoData {
   country: string | null;
@@ -29,7 +27,7 @@ async function getGeoFromIP(ip: string): Promise<GeoData> {
     }
 
     const data = await response.json();
-    console.log("Geolocation response:", data);
+
 
     if (data.status === "success") {
       return {
@@ -70,17 +68,22 @@ Deno.serve(async (req: Request) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  if(req.method!=="POST") return new Response(JSON.stringify({success:false,error:"Use POST."}),{status:405,headers:{...corsHeaders,"Content-Type":"application/json"}});
   try {
-    const body = await req.json();
+    const raw = await req.json();
+    const schema=z.object({type:z.enum(["click","presave_action"]),id:z.string().uuid(),platform_name:z.string().max(64).nullable().optional(),tracking_event_id:z.string().uuid().optional(),user_agent:z.string().max(1000).optional(),device_type:z.string().max(32).optional(),attribution:z.record(z.string().max(1000)).optional()}).passthrough();
+    const parsed=schema.safeParse(raw);
+    if(!parsed.success) return new Response(JSON.stringify({success:false,error:"Invalid tracking request."}),{status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    const body=parsed.data;
     const { type, id, platform_name, content_type, user_agent, device_type, action_type, email, spotify_user_id, spotify_access_token, spotify_refresh_token, token_expires_at, tiktok_attribution } = body;
 
     // Get client IP
     const clientIP = getClientIP(req);
-    console.log("Client IP:", clientIP);
+
 
     // Get geolocation from IP
     const geoData = await getGeoFromIP(clientIP);
-    console.log("GeoData:", geoData);
+
 
     // Initialize Supabase client
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -90,49 +93,8 @@ Deno.serve(async (req: Request) => {
     let result;
 
     if (type === "click") {
-      // Insert click with geo data
-      const { data, error } = await supabase.from("clicks").insert({
-        fanlink_id: id,
-        platform_name: platform_name || null,
-        content_type: content_type === "release" ? "release" : "track",
-        user_agent: user_agent || null,
-        device_type: device_type || null,
-        ip_address: geoData.ip,
-        country: geoData.country,
-        city: geoData.city,
-      }).select();
-
-      if (error) {
-        console.error("Error inserting click:", error);
-        throw error;
-      }
-      result = data;
-
-      // Persist TikTok campaign attribution separately from the core click row.
-      // TikTok Ads can append ttclid and/or UTM/macros such as campaign name/ID to the landing URL.
-      if (tiktok_attribution && typeof tiktok_attribution === "object" && Object.values(tiktok_attribution).some(Boolean)) {
-        const { error: attributionError } = await supabase.from("tiktok_attributions").insert({
-          fanlink_id: id,
-          click_id: data?.[0]?.id || null,
-          platform_name: platform_name || null,
-          ttclid: typeof tiktok_attribution.ttclid === "string" ? tiktok_attribution.ttclid.slice(0, 1000) : null,
-          campaign_id: typeof tiktok_attribution.campaignId === "string" ? tiktok_attribution.campaignId.slice(0, 255) : null,
-          campaign_name: typeof tiktok_attribution.campaignName === "string" ? tiktok_attribution.campaignName.slice(0, 255) : null,
-          adgroup_id: typeof tiktok_attribution.adgroupId === "string" ? tiktok_attribution.adgroupId.slice(0, 255) : null,
-          adgroup_name: typeof tiktok_attribution.adgroupName === "string" ? tiktok_attribution.adgroupName.slice(0, 255) : null,
-          ad_id: typeof tiktok_attribution.adId === "string" ? tiktok_attribution.adId.slice(0, 255) : null,
-          ad_name: typeof tiktok_attribution.adName === "string" ? tiktok_attribution.adName.slice(0, 255) : null,
-          utm_source: typeof tiktok_attribution.source === "string" ? tiktok_attribution.source.slice(0, 100) : null,
-          utm_medium: typeof tiktok_attribution.medium === "string" ? tiktok_attribution.medium.slice(0, 100) : null,
-          utm_content: typeof tiktok_attribution.content === "string" ? tiktok_attribution.content.slice(0, 255) : null,
-          utm_term: typeof tiktok_attribution.term === "string" ? tiktok_attribution.term.slice(0, 255) : null,
-          user_agent: user_agent || null,
-          device_type: device_type || null,
-          country: geoData.country,
-          city: geoData.city,
-        });
-        if (attributionError) console.error("TikTok attribution insert error:", attributionError);
-      }
+      const response=await recordFanlinkClick(body,supabase,geoData);
+      return new Response(JSON.stringify(response),{status:response.status,headers:{...corsHeaders,"Content-Type":"application/json"}});
     } else if (type === "presave_action") {
       // Insert pre-save action with geo data
       const insertData: Record<string, unknown> = {
@@ -170,7 +132,7 @@ Deno.serve(async (req: Request) => {
     );
   } catch (error) {
     console.error("Error in track-geo function:", error);
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorMessage = "Tracking is temporarily unavailable.";
     return new Response(
       JSON.stringify({ success: false, error: errorMessage }),
       {

@@ -1,3 +1,5 @@
+import FanlinkRedirectSettings from "@/components/FanlinkRedirectSettings";
+import { standardConfig, parseRedirectConfig, configError, redirectConfirmation, RedirectConfig } from "@/lib/fanlinkRedirect";
 import { Textarea } from "@/components/ui/textarea";
 import { getCurrentShareUrl, PUBLIC_SITE_URL } from "@/lib/shareUrl";
 import { useState, useEffect } from "react";
@@ -67,6 +69,8 @@ interface Fanlink {
   collect_email: boolean | null;
   collect_phone: boolean | null;
   require_contact: boolean | null;
+  content_type?: string | null;
+  redirect_config?: unknown;
   lyrics?: string | null;
   credits?: string | null;
   meta_pixel_id?: string | null;
@@ -100,6 +104,8 @@ const EditFanlink = () => {
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [redirectConfig, setRedirectConfig] = useState<RedirectConfig>(standardConfig);
+  const [confirmedRedirect, setConfirmedRedirect] = useState("");
   const [fanlink, setFanlink] = useState<Fanlink | null>(null);
   const [platformLinks, setPlatformLinks] = useState<PlatformLink[]>([]);
   const [newPlatform, setNewPlatform] = useState("");
@@ -134,6 +140,8 @@ const EditFanlink = () => {
 
       if (fanlinkError) throw fanlinkError;
       setFanlink(fanlinkData);
+      const config = parseRedirectConfig(fanlinkData.redirect_config);
+      setRedirectConfig(config);
 
       const { data: linksData, error: linksError } = await supabase
         .from("platform_links")
@@ -143,6 +151,7 @@ const EditFanlink = () => {
 
       if (linksError) throw linksError;
       setPlatformLinks(linksData || []);
+      setConfirmedRedirect(redirectConfirmation(config,linksData||[],!!fanlinkData.require_contact));
 
       // Fetch per-platform click counts
       if (linksData && linksData.length > 0) {
@@ -225,11 +234,14 @@ const EditFanlink = () => {
   const handleSave = async () => {
     if (!fanlink) return;
 
+    const redirectError = configError(redirectConfig,platformLinks,fanlink.content_type||"track",!!fanlink.require_contact);
+    if(redirectError || (redirectConfig.mode!=="standard" && confirmedRedirect!==redirectConfirmation(redirectConfig,platformLinks,!!fanlink.require_contact))) {toast.error(redirectError || "Confirm destination settings before saving.");return;}
     setSaving(true);
     try {
       const { error: fanlinkError } = await supabase
         .from("fanlinks")
         .update({
+          redirect_config: standardConfig(),
           title: fanlink.title,
           artist: fanlink.artist,
           artwork_url: fanlink.artwork_url,
@@ -264,6 +276,8 @@ const EditFanlink = () => {
         if (error) throw error;
       }
 
+      const {error:redirectSaveError} = await supabase.from("fanlinks").update({redirect_config:redirectConfig}).eq("id",id).eq("user_id",user!.id);
+      if(redirectSaveError) {toast.error("Platform changes saved, but redirect settings could not be saved. Your fanlink is safely in Standard mode; retry here.");await fetchFanlink();return;}
       toast.success("Fanlink updated successfully!");
       navigate("/dashboard");
     } catch (error) {
@@ -497,6 +511,7 @@ const EditFanlink = () => {
             </div>
           </motion.div>
 
+          <FanlinkRedirectSettings value={redirectConfig} onChange={setRedirectConfig} onConfirm={c=>setConfirmedRedirect(redirectConfirmation(c,platformLinks,!!fanlink.require_contact))} links={platformLinks} contentType={fanlink.content_type||"track"} requireContact={!!fanlink.require_contact} optionalContact={!!(fanlink.collect_email||fanlink.collect_phone)} url={`${PUBLIC_SITE_URL}/${fanlink.artist_slug}/${fanlink.slug}`} />
           {/* Platform Links */}
           <motion.div
             className="glass-card p-6"
