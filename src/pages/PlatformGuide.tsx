@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, BarChart3, CheckCircle2, ExternalLink, Link2, Music2, ShieldCheck, Smartphone, Target, Users, QrCode, Radio, FileText } from "lucide-react";
+import type { ElementType, ReactNode } from "react";
+import { ArrowRight, BarChart3, CheckCircle2, ExternalLink, Link2, Music2, ShieldCheck, Smartphone, Target, Users, Radio, FileText } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import PageSEO from "@/components/PageSEO";
@@ -18,7 +19,7 @@ const sections = [
   { id: "troubleshooting", label: "Troubleshooting" },
 ];
 
-const FeatureSection = ({ id, icon: Icon, title, children }: { id: string; icon: React.ElementType; title: string; children: React.ReactNode }) => (
+const FeatureSection = ({ id, icon: Icon, title, children }: { id: string; icon: ElementType; title: string; children: ReactNode }) => (
   <section id={id} className="scroll-mt-24 border-b border-border/70 py-10 last:border-0">
     <div className="flex items-start gap-3 mb-4">
       <div className="w-10 h-10 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center"><Icon className="w-5 h-5" /></div>
