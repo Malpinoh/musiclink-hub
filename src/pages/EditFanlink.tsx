@@ -241,7 +241,9 @@ const EditFanlink = () => {
       const { error: fanlinkError } = await supabase
         .from("fanlinks")
         .update({
-          redirect_config: standardConfig(),
+          // Persist the selected redirect mode with the rest of the fanlink.
+          // Writing Standard here first would silently disable Smart Redirect.
+          redirect_config: redirectConfig,
           title: fanlink.title,
           artist: fanlink.artist,
           artwork_url: fanlink.artwork_url,
