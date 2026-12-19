@@ -34,6 +34,9 @@ const Header = () => {
           <Link to="/" className="text-muted-foreground hover:text-foreground transition-colors">
             Home
           </Link>
+          <Link to="/guide" className="text-muted-foreground hover:text-foreground transition-colors">
+            Guide
+          </Link>
           {user && (
             <>
               <Link to="/dashboard" className="text-muted-foreground hover:text-foreground transition-colors">
@@ -115,6 +118,13 @@ const Header = () => {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Home
+              </Link>
+              <Link
+                to="/guide"
+                className="py-2 text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Platform Guide
               </Link>
               {user && (
                 <>
