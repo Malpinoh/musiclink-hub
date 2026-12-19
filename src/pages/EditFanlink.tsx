@@ -278,8 +278,7 @@ const EditFanlink = () => {
         if (error) throw error;
       }
 
-      const {error:redirectSaveError} = await supabase.from("fanlinks").update({redirect_config:redirectConfig}).eq("id",id).eq("user_id",user!.id);
-      if(redirectSaveError) {toast.error("Platform changes saved, but redirect settings could not be saved. Your fanlink is safely in Standard mode; retry here.");await fetchFanlink();return;}
+      // Redirect settings were saved atomically with the fanlink fields above.
       toast.success("Fanlink updated successfully!");
       navigate("/dashboard");
     } catch (error) {
