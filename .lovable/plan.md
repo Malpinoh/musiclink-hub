@@ -22,12 +22,12 @@ A configured `md_campaign` key takes precedence. Without it, a unique configured
 
 ## Owner-facing website controls
 
-Add a shared “Visitor destination” section to the create wizard's Publish step and fanlink edit page:
+Add “Visitor destination” to create/Publish and edit:
 - Three modes with explanations, active valid destination selector, exact saved URL shown read-only, delay, and campaign rules.
 - Missing/invalid URLs must be fixed through existing Platform Links controls, never inferred from ISRC.
 - “Test destination” opens the exact URL in a new tab without recording a fan conversion; copyable campaign test/share link.
-- Owner-only preview shows destination, forwarded attribution, countdown/fallback and errors without automatic navigation or real analytics. Public preview parameters cannot authorize edits or analytics suppression.
-- Confirmation before enabling, changing an enabled destination, or adding an enabled rule: platform, exact URL, affected visitors, delay, and contact-collection implications. Show success only after saving succeeds.
+- Owner-only preview shows destination/attribution/fallback without redirects or analytics; public queries cannot authorize edits or suppress analytics.
+- Confirm enabling/destination changes/rules with URL, audience, delay and contact implications. Confirm success only after saving.
 - “Disable redirects” restores Standard while retaining draft settings. “Reset settings” confirms before clearing destinations/rules.
 - Reject automatic routing when required contact collection is enabled until the owner explicitly changes that existing setting. Optional contact collection is skipped by automatic routing; warn before confirmation. Do not silently change collection settings.
 
@@ -70,7 +70,7 @@ Tooling creates the next `drizzle/migrations` file and generated types. Maintain
 
 Capture attribution before navigating. Preserve the five requested UTM fields plus `fbclid`, `ttclid`, `gclid`, `msclkid`, and existing campaign/ad-group/ad identifier aliases, with explicit length bounds. Record the validated rule key internally. Forward only approved attribution keys—not arbitrary query values, credentials, personal data, or routing selectors.
 
-Keep the saved destination path, existing non-attribution query values, and fragment. Incoming approved attribution overrides same-name attribution only; never alter the track ID. Respect existing consent gates for advertising identifiers/provider calls. Advertising refusal must not prevent navigation or basic fanlink activity recording.
+Keep destination path/query/fragment and track ID; incoming attribution overrides attribution keys only. Preserve consent gates for advertising identifiers/provider calls; refusal never blocks navigation/basic activity.
 
 Dispatch one page view and one outbound navigation through existing analytics paths before leaving, using stable IDs and keepalive. Handle non-OK HTTP responses as well as rejected requests. Use bounded fallback without trapping fans; do not promise guaranteed delivery during network/browser failure. Keep platform-name/null-page-view conventions.
 
@@ -78,9 +78,9 @@ Real manual taps retain existing consent-gated Meta/GA/TikTok conversion behavio
 
 ### Navigation, fallback and previews
 
-Display “Opening Spotify…” (or selected platform), exact destination, accessible announced status, manual continue and stay/cancel. Avoid announcing every timer tick. Use replacement navigation for automatic redirects; clean up timers/listeners; guard one automatic attempt per visit against remount/back-navigation loops while allowing later fresh visits.
+Show accessible “Opening Spotify…” status, URL, continue and stay/cancel. Use replacement navigation, timer/listener cleanup, and one-attempt-per-visit guard against remount/back loops; fresh visits remain eligible.
 
-Invalid/missing destinations, expired/unpublished pages, disabled rules, or cancellation never start a timer. Fall back to platform choices where appropriate. Manual continue can use existing Spotify Android handoff with HTTPS fallback; do not promise an installed app opens or add native integrations.
+Invalid/missing destinations, expired/unpublished pages, disabled rules or cancellation never redirect. Fall back to platform choices. Manual continue reuses Android Spotify handoff/HTTPS fallback; never promise app opening.
 
 Leave `api/og.ts`, `supabase/functions/_shared/meta.ts`, hosting rewrites, crawler HTML and canonical URLs unchanged. Redirects are human SPA behavior. Verify WhatsApp/search previews retain fanlink information for plain and campaign-query URLs.
 
