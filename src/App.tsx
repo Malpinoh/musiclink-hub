@@ -20,6 +20,7 @@ import LegalPages from "./pages/LegalPages";
 import { useConsent } from "@/lib/consent";
 
 // Lazy-loaded routes for code splitting
+const PlatformGuide = lazy(() => import("./pages/PlatformGuide"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Activity = lazy(() => import("./pages/Activity"));
 const CreateFanlink = lazy(() => import("./pages/CreateFanlink"));
@@ -98,6 +99,7 @@ const App = () => {
               <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
+                <Route path="/guide" element={<PlatformGuide />} />
                 <Route path="/privacy" element={<LegalPages />} />
                 <Route path="/terms" element={<LegalPages />} />
                 <Route path="/cookies" element={<LegalPages />} />
